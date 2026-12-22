@@ -7,30 +7,38 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="AURA" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <title>AURA · Archivo & Música Sin Anuncios</title>
   <style>
     :root {
-      --bg: #0A0809;
-      --wine-deep: #240A10;
-      --wine-glow: rgba(128, 22, 42, 0.38);
-      --glass: rgba(28, 13, 17, 0.62);
-      --glass-strong: rgba(20, 10, 13, 0.84);
-      --border: rgba(255, 255, 255, 0.085);
-      --gold: #D4AF6A;
-      --gold-soft: rgba(212, 175, 106, 0.16);
-      --text: #F7F3EE;
-      --muted: #A99B9E;
+      --bg: #0B0A0C;
+      --bg-obsidian: #0B0A0C;
+      --bg-wine: #2D0B12;
+      --wine-deep: #2D0B12;
+      --wine-accent: #9E2B38;
+      --wine-glow: rgba(158, 43, 56, 0.34);
+      --glass: rgba(30, 14, 19, 0.45);
+      --surface-glass: rgba(30, 14, 19, 0.45);
+      --glass-strong: rgba(18, 9, 12, 0.72);
+      --border: rgba(212, 175, 106, 0.09);
+      --gold: #D4B475;
+      --accent-champagne: #D4B475;
+      --gold-soft: rgba(212, 180, 117, 0.14);
+      --text: #E7DFD8;
+      --text-soft: #E7DFD8;
+      --muted: rgba(212, 175, 106, 0.65);
       --nav-h: 64px;
-      --mini-h: 64px;
+      --mini-h: 112px;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0;
       padding: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', sans-serif;
+      background: var(--bg-obsidian);
+      color: var(--text-soft);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
       overscroll-behavior-y: contain;
       overflow-x: hidden;
     }
@@ -178,7 +186,10 @@
     .slider-box label {
       display: flex;
       justify-content: space-between;
-      font-size: 0.72rem;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.7rem;
       color: var(--muted);
       letter-spacing: 0.04em;
       text-transform: uppercase;
@@ -193,7 +204,7 @@
     .track-list { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 100%; }
     .track-item {
       display: grid;
-      grid-template-columns: 50px minmax(0, 1fr) auto auto;
+      grid-template-columns: 50px minmax(0, 1fr) auto;
       align-items: center;
       gap: 10px;
       width: 100%;
@@ -275,24 +286,183 @@
       accent-color: var(--gold);
     }
 
-    /* Floating Mini Player */
-    .mini-player {
+    /* Tactile Neumorphic Circle Button & Realistic Turntable Hero */
+    .tactile-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(50, 30, 35, 0.48), rgba(20, 10, 12, 0.72));
+      border: 1px solid rgba(212, 175, 106, 0.14);
+      color: var(--gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 0.92rem;
+      box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.05), 0 4px 10px rgba(0, 0, 0, 0.42);
+    }
+    .tactile-btn.primary {
+      width: 52px;
+      height: 52px;
+      background: linear-gradient(135deg, rgba(84, 34, 44, 0.75), rgba(34, 12, 18, 0.92));
+      border: 1px solid rgba(212, 180, 117, 0.35);
+      color: var(--gold);
+      box-shadow: inset 0 2px 5px rgba(212, 180, 117, 0.18), 0 6px 18px rgba(0, 0, 0, 0.6);
+    }
+    .tactile-btn svg { width: 16px; height: 16px; fill: currentColor; }
+    .tactile-btn.primary svg { width: 18px; height: 18px; }
+    .turntable-hero {
+      background: linear-gradient(165deg, rgba(32, 14, 19, 0.68), rgba(14, 8, 10, 0.78));
+      backdrop-filter: blur(26px);
+      -webkit-backdrop-filter: blur(26px);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 20px 18px 18px;
+      margin-bottom: 16px;
+      display: grid;
+      gap: 14px;
+    }
+    .turntable-platter-wrap {
+      position: relative;
+      width: 210px;
+      height: 210px;
+      margin: 0 auto;
+      display: grid;
+      place-items: center;
+    }
+    .turntable-arc-svg {
+      position: absolute;
+      inset: -8px;
+      width: 226px;
+      height: 226px;
+      pointer-events: none;
+      transform: rotate(-90deg);
+    }
+    .hero-vinyl {
+      position: relative;
+      width: 196px;
+      height: 196px;
+      border-radius: 50%;
+      background:
+        repeating-radial-gradient(circle at center, #0C090A 0px, #0C090A 2px, #171214 3px, #0D0A0B 4px);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.72), inset 0 0 0 2px rgba(231, 223, 216, 0.06);
+      display: grid;
+      place-items: center;
+    }
+    .hero-vinyl.spinning {
+      animation: spinVinyl 6s linear infinite;
+    }
+    .hero-label {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      background: radial-gradient(circle at center, #6A1728 0%, #3E0B16 75%, #24070D 100%);
+      border: 2px solid rgba(201, 165, 97, 0.45);
+      display: grid;
+      place-items: center;
+      text-align: center;
+      overflow: hidden;
+      position: relative;
+    }
+    .hero-label img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .hero-label.has-art img { opacity: 0.72; }
+    .hero-label-text {
+      position: relative;
+      z-index: 2;
+      font-size: 0.46rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--accent-champagne);
+      text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+      line-height: 1.25;
+    }
+    .hero-spindle {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #C9A561;
+      z-index: 3;
+      box-shadow: 0 0 0 2px #0A0809;
+    }
+    .tonearm {
+      position: absolute;
+      top: 4px;
+      right: -12px;
+      width: 72px;
+      height: 132px;
+      transform-origin: 54px 18px;
+      transform: rotate(-22deg);
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+      z-index: 5;
+    }
+    .tonearm.engaged {
+      transform: rotate(8deg);
+    }
+
+    /* Single Live Activity Capsule (border-radius: 28px) */
+    .live-bars-wrap {
       position: fixed;
       left: 10px;
       right: 10px;
-      bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 8px);
-      height: var(--mini-h);
-      background: rgba(34, 13, 19, 0.86);
-      backdrop-filter: blur(24px);
-      -webkit-backdrop-filter: blur(24px);
-      border: 1px solid rgba(212, 175, 106, 0.28);
-      border-radius: 18px;
-      padding: 8px 12px;
+      bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 6px);
+      z-index: 30;
+    }
+    .live-capsule {
+      position: relative;
+      background: linear-gradient(155deg, rgba(28, 12, 17, 0.88), rgba(14, 7, 10, 0.92));
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(201, 165, 97, 0.22);
+      border-radius: 28px;
+      padding: 10px 14px 11px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.62);
+      display: grid;
+      gap: 6px;
+    }
+    .live-header {
       display: flex;
       align-items: center;
+      justify-content: space-between;
+      font-size: 0.62rem;
+      letter-spacing: 0.14em;
+      font-weight: 700;
+    }
+    .live-body {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1fr) auto;
+      align-items: center;
       gap: 10px;
-      z-index: 30;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+    }
+    .mini-turntable {
+      position: relative;
+      width: 50px;
+      height: 50px;
+      display: grid;
+      place-items: center;
+    }
+    .mini-tonearm {
+      position: absolute;
+      top: -2px;
+      right: -3px;
+      width: 22px;
+      height: 36px;
+      transform-origin: 16px 6px;
+      transform: rotate(-20deg);
+      transition: transform 0.5s ease;
+      pointer-events: none;
+    }
+    .mini-tonearm.engaged {
+      transform: rotate(6deg);
     }
     .mini-progress {
       position: absolute;
@@ -484,28 +654,34 @@
     }
     .scrub-bar { width: 100%; accent-color: var(--gold); height: 4px; }
 
-    /* Modals */
+    /* Modals (iOS keyboard-safe) */
     .modal-backdrop {
       position: fixed;
       inset: 0;
       background: rgba(0, 0, 0, 0.75);
       backdrop-filter: blur(8px);
       display: none;
-      align-items: flex-end;
+      align-items: flex-start;
       justify-content: center;
       z-index: 75;
-      padding: 12px;
+      padding: max(18px, env(safe-area-inset-top)) 12px 24px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
     }
     .modal-backdrop.open { display: flex; }
     .sheet-modal {
       width: 100%;
       max-width: 460px;
+      max-height: 82dvh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
       background: #170C10;
       border: 1px solid rgba(212, 175, 106, 0.3);
       border-radius: 22px;
       padding: 20px;
       display: grid;
       gap: 12px;
+      margin: auto 0;
     }
     .hidden { display: none !important; }
     @media (min-width: 680px) { .modal-backdrop { align-items: center; } }
@@ -517,9 +693,9 @@
       <span>AURA</span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;">
-      <button class="btn-glass" id="profilePill" style="padding:5px 11px;font-size:0.75rem;">👤 Cuenta</button>
-      <span class="pill-status" id="serverPill">● Conectando...</span>
-      <button class="btn-glass" id="openSettingsBtn" style="padding:6px 10px;" title="Nube & Widget">⚙️</button>
+      <button class="btn-glass" id="profilePill" style="padding:5px 11px;font-size:0.75rem;display:inline-flex;align-items:center;gap:5px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Cuenta</span></button>
+      <span class="pill-status" id="serverPill">En línea</span>
+      <button class="btn-glass" id="openSettingsBtn" style="padding:6px 9px;display:grid;place-items:center;" title="Ajustes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </div>
   </header>
 
@@ -529,10 +705,56 @@
       <div class="section-head">
         <h1 class="section-title">Archivo Musical</h1>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn-glass" id="importLocalBtn">📁 Importar del iPhone</button>
-          <button class="btn-glass" id="cacheAllBtn" style="border-color:rgba(212,175,106,0.35);color:var(--gold);">📥 Guardar Offline</button>
+          <button class="btn-glass" id="cacheAllBtn" style="border-color:rgba(212,175,106,0.35);color:var(--gold);">Guardar Offline</button>
         </div>
       </div>
+      <div class="turntable-hero">
+        <div class="turntable-platter-wrap">
+          <svg class="turntable-arc-svg" viewBox="0 0 226 226">
+            <circle cx="113" cy="113" r="106" fill="none" stroke="rgba(231,223,216,0.08)" stroke-width="2" />
+            <circle id="heroArcCircle" cx="113" cy="113" r="106" fill="none" stroke="#C9A561" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="666" stroke-dashoffset="666" />
+          </svg>
+          <div class="hero-vinyl" id="heroVinyl">
+            <div class="hero-label" id="heroLabel">
+              <img id="heroLabelImg" alt="" />
+              <div class="hero-label-text">AURA<br>RECORDS</div>
+            </div>
+            <div class="hero-spindle"></div>
+          </div>
+          <svg class="tonearm" id="heroTonearm" viewBox="0 0 80 140">
+            <defs>
+              <linearGradient id="brassGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#E7CFA0" />
+                <stop offset="50%" stop-color="#C8A25B" />
+                <stop offset="100%" stop-color="#7A5B28" />
+              </linearGradient>
+            </defs>
+            <circle cx="58" cy="20" r="14" fill="#181214" stroke="url(#brassGrad)" stroke-width="2.2" />
+            <rect x="52" y="4" width="12" height="10" rx="2" fill="url(#brassGrad)" />
+            <circle cx="58" cy="20" r="5" fill="url(#brassGrad)" />
+            <path d="M58 24 C 58 58, 42 78, 30 108" fill="none" stroke="url(#brassGrad)" stroke-width="3.6" stroke-linecap="round" />
+            <rect x="20" y="104" width="13" height="20" rx="3" transform="rotate(26 26 114)" fill="#181214" stroke="url(#brassGrad)" stroke-width="1.6" />
+          </svg>
+        </div>
+        <div style="text-align:center;">
+          <div id="heroTitle" style="font-size:1.08rem;font-weight:700;color:var(--text-soft);">Elige una canción</div>
+          <div id="heroArtist" style="font-size:0.8rem;color:var(--muted);margin-top:2px;">AURA Archivo · Sin anuncios</div>
+        </div>
+        <div>
+          <input type="range" id="heroScrub" class="scrub-bar" min="0" max="100" value="0" />
+          <div style="display:flex;justify-content:space-between;font-size:0.7rem;color:var(--muted);margin-top:3px;">
+            <span id="heroTimeCur">0:00</span>
+            <span id="heroTimeDur">0:00</span>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:14px;">
+          <button class="tactile-btn" id="heroPrevBtn" title="Anterior"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+          <button class="tactile-btn primary" id="heroPlayBtn" title="Reproducir / Pausar"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+          <button class="tactile-btn" id="heroNextBtn" title="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zm-10 12 8.5-6L6 6z"/></svg></button>
+          <button class="tactile-btn" id="heroLyricsBtn" title="Ver letra en vivo"><svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/></svg></button>
+        </div>
+      </div>
+
       <input type="file" id="localFileInput" accept="audio/*,video/*" multiple class="hidden" />
       <div class="track-list" id="libraryList"></div>
     </section>
@@ -546,22 +768,14 @@
         <input id="searchInput" type="text" placeholder="Artista, canción o enlace de YouTube..." />
         <button class="btn-gold" id="searchBtn" style="padding:8px 16px;">Buscar</button>
       </div>
-      <div class="sliders-grid">
-        <div class="slider-box">
-          <label><span>Familiaridad</span><span id="lblFam">Equilibrado</span></label>
-          <input id="slFam" type="range" min="0" max="2" step="1" value="1" />
-        </div>
-        <div class="slider-box">
-          <label><span>Energía</span><span id="lblEng">Normal</span></label>
-          <input id="slEng" type="range" min="0" max="2" step="1" value="1" />
-        </div>
-        <div class="slider-box">
-          <label><span>Época / Formato</span><span id="lblEra">Estudio</span></label>
-          <input id="slEra" type="range" min="0" max="2" step="1" value="1" />
-        </div>
+      <div id="genreChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"></div>
+      <div class="search-bar" style="padding:4px 14px;margin-bottom:10px;">
+        <input id="artistFilterInput" type="text" placeholder="Filtrar resultados por artista..." style="font-size:0.84rem;" />
       </div>
-      <div id="searchHint" style="color:var(--muted);font-size:0.84rem;margin-bottom:12px;">Puedes escuchar al instante (▶) sin descargar o guardar en Audio (~2 MB) / Video.</div>
+      <div id="artistChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"></div>
+      <div id="searchHint" style="color:var(--muted);font-size:0.84rem;margin-bottom:12px;">Busca cualquier canción para reproducirla al instante o guardarla offline.</div>
       <div class="track-list" id="searchList"></div>
+      <div id="searchSentinel" style="text-align:center;padding:14px;color:var(--muted);font-size:0.8rem;"></div>
     </section>
 
     <!-- LISTAS -->
@@ -570,10 +784,14 @@
         <h1 class="section-title">Listas Offline</h1>
       </div>
       <div class="search-bar">
-        <input id="spotifyImportInput" type="url" placeholder="Pega enlace de tu playlist de Spotify..." />
+        <input id="spotifyImportInput" type="url" placeholder="Pega enlace de Spotify, Deezer o YouTube..." />
         <button class="btn-gold" id="spotifyImportBtn" style="padding:8px 16px;">Migrar</button>
       </div>
-      <div id="spotifyImportMsg" style="font-size:0.8rem;color:var(--gold);margin:-6px 0 12px 6px;"></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 12px 4px;">
+        <input type="file" id="spotifyCsvInput" accept=".csv,text/csv,application/csv,text/plain" class="hidden" />
+        <button class="btn-glass" id="openSpotifyLikesBtn" style="font-size:0.76rem;border-color:rgba(212,175,106,0.35);color:var(--gold);">Migrar Me Gusta de Spotify</button>
+        <span id="spotifyImportMsg" style="font-size:0.78rem;color:var(--gold);"></span>
+      </div>
       <div class="search-bar">
         <input id="newPlaylistInput" type="text" placeholder="Nueva lista (ej. Viaje, Noche, Jazz)..." />
         <button class="btn-glass" id="createPlaylistBtn" style="padding:8px 16px;">Crear</button>
@@ -581,71 +799,139 @@
       <div id="playlistsWrap" style="display:grid;gap:12px;"></div>
     </section>
 
-    <!-- ECUALIZADOR -->
-    <section id="tab-eq" class="hidden">
+    <!-- SOCIAL (Amigos, Enviar, Jam, Blend, Colaborativas) -->
+    <section id="tab-social" class="hidden">
       <div class="section-head">
-        <h1 class="section-title">Ecualizador Studio</h1>
-        <button class="btn-glass" id="eqToggleBtn">EQ: ACTIVO</button>
+        <h1 class="section-title">Social</h1>
       </div>
-      <div class="glass-panel">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <span style="color:var(--muted);font-size:0.86rem;">Curva acústica personalizada</span>
-          <select id="eqPreset" style="background:#0A0809;color:#F7F3EE;border:1px solid var(--border);border-radius:10px;padding:7px 12px;">
-            <option value="normal">Normal (Plano)</option>
-            <option value="bass">Bass Boost</option>
-            <option value="pop">Pop Brillante</option>
-            <option value="urbano">Urbano</option>
-            <option value="rock">Rock</option>
-            <option value="acustico">Acústico / Voz</option>
-          </select>
+
+      <div class="glass-panel" style="margin-bottom:14px;display:grid;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="color:var(--gold);font-size:0.95rem;">Mis Amigos y Contactos</strong>
+          <button class="btn-glass" id="copyInviteBtn" style="font-size:0.72rem;padding:5px 10px;">Copiar mi invitación</button>
         </div>
-        <div class="eq-grid" id="eqBands"></div>
+        <div style="font-size:0.76rem;color:var(--muted);">Tu usuario/correo: <span id="mySocialId" style="color:var(--gold);">—</span></div>
+        <div style="display:flex;gap:8px;">
+          <input id="addFriendInput" type="text" placeholder="Correo o usuario de tu novio/amigo..." style="flex:1;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:9px 12px;color:var(--text);" />
+          <button class="btn-gold" id="addFriendBtn">Agregar</button>
+        </div>
+        <div id="addFriendMsg" style="font-size:0.78rem;color:var(--gold);"></div>
+        <div id="friendsList" style="display:grid;gap:8px;"></div>
       </div>
+
+      <div class="glass-panel" style="margin-bottom:14px;display:grid;gap:10px;">
+        <strong style="color:var(--gold);font-size:0.95rem;">Enviar Canción Actual</strong>
+        <div id="socialCurTrackLabel" style="font-size:0.78rem;color:var(--muted);">Reproduce una canción para enviarla con 1 clic, o usa el botón + de cualquier canción.</div>
+        <div style="display:flex;gap:8px;">
+          <select id="socialSendFriendSelect" style="flex:1;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:9px 12px;color:var(--text);"></select>
+          <button class="btn-gold" id="socialSendNowBtn">Enviar</button>
+        </div>
+        <div id="socialSendNowMsg" style="font-size:0.78rem;color:var(--gold);"></div>
+      </div>
+
+      <div class="glass-panel" style="margin-bottom:14px;display:grid;gap:10px;">
+        <strong style="color:var(--gold);font-size:0.95rem;">Jam en Vivo (Escuchar juntos)</strong>
+        <div style="display:flex;gap:8px;">
+          <input id="jamRoomInput" type="text" placeholder="Código de sala (ej. AMOR)" style="flex:1;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:9px 12px;color:var(--text);text-transform:uppercase;" />
+          <button class="btn-gold" id="jamHostBtn">Crear Jam</button>
+          <button class="btn-glass" id="jamJoinBtn">Unirse</button>
+        </div>
+        <div id="jamStatus" style="font-size:0.78rem;color:var(--muted);">Escucha la misma canción al mismo tiempo con tu novio o amigos.</div>
+      </div>
+
+      <div class="glass-panel" style="margin-bottom:14px;display:grid;gap:10px;">
+        <strong style="color:var(--gold);font-size:0.95rem;">Blend (Mix Compartido)</strong>
+        <div style="display:flex;gap:8px;">
+          <select id="blendUserSelect" style="flex:1;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:9px 12px;color:var(--text);"></select>
+          <button class="btn-gold" id="createBlendBtn">Crear Blend</button>
+        </div>
+        <div id="blendMsg" style="font-size:0.78rem;color:var(--gold);"></div>
+      </div>
+
+      <div class="glass-panel" style="margin-bottom:14px;display:grid;gap:10px;">
+        <strong style="color:var(--gold);font-size:0.95rem;">Playlist Colaborativa</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <select id="collabPlSelect" style="flex:1;min-width:140px;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:9px 12px;color:var(--text);"></select>
+          <select id="collabUserSelect" style="flex:1;min-width:120px;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:9px 12px;color:var(--text);"></select>
+          <button class="btn-glass" id="shareCollabBtn">Compartir</button>
+        </div>
+        <div id="collabMsg" style="font-size:0.78rem;color:var(--gold);"></div>
+      </div>
+
+      <div class="section-head" style="margin-top:8px;">
+        <h2 style="font-size:1rem;margin:0;color:var(--gold);">Enviadas para ti</h2>
+        <button class="btn-glass" id="refreshInboxBtn" style="font-size:0.76rem;">Actualizar</button>
+      </div>
+      <div class="track-list" id="socialInboxList"></div>
     </section>
   </main>
 
-  <!-- Floating Mini Player -->
-  <div class="mini-player">
-    <img id="miniArt" class="mini-vinyl" alt="" />
-    <div class="track-info" id="openNowPlayingBtn">
-      <div class="track-title" id="miniTitle">Elige una canción</div>
-      <div class="track-sub" id="miniSub">Toca para ver vinilo y letra en vivo</div>
+  <!-- Single Live Activity Capsule (border-radius: 28px) -->
+  <div class="live-bars-wrap">
+    <div class="live-capsule">
+      <div class="live-body">
+        <div class="mini-turntable">
+          <img id="miniArt" class="mini-vinyl" alt="" />
+          <svg class="mini-tonearm" id="miniTonearm" viewBox="0 0 22 36">
+            <circle cx="16" cy="6" r="3" fill="#2A1D20" stroke="#C9A561" stroke-width="1.2" />
+            <path d="M16 7 L14 22 L9 30" fill="none" stroke="#C9A561" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div style="min-width:0;">
+          <div class="track-info" id="openNowPlayingBtn">
+            <div class="track-title" id="miniTitle" style="font-size:0.88rem;">Elige una canción</div>
+            <div class="track-sub" id="miniSub" style="font-size:0.72rem;">Toca para ver vinilo y letra</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:5px;">
+            <button class="tactile-btn" id="arcPrevBtn" style="width:28px;height:28px;"><svg style="width:12px;height:12px;" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+            <button class="tactile-btn primary" id="miniPlayBtn" style="width:32px;height:32px;"><svg style="width:13px;height:13px;" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+            <button class="tactile-btn" id="miniNextBtn" style="width:28px;height:28px;"><svg style="width:12px;height:12px;" viewBox="0 0 24 24"><path d="M16 6h2v12h-2zm-10 12 8.5-6L6 6z"/></svg></button>
+            <button class="tactile-btn" id="miniFavBtn" style="width:28px;height:28px;" title="Favorita"><svg style="width:12px;height:12px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>
+            <button class="tactile-btn" id="arcEqBtn" style="width:28px;height:28px;" title="Letra en vivo"><svg style="width:12px;height:12px;" viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/></svg></button>
+            <span id="arcTimeLabel" style="font-size:0.66rem;color:var(--muted);margin-left:2px;">0:00</span>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:2px;">
+          <svg width="38" height="44" viewBox="0 0 38 44">
+            <path d="M 10 6 A 20 20 0 0 1 10 38" fill="none" stroke="rgba(168,59,74,0.4)" stroke-width="3.2" stroke-linecap="round" />
+            <path id="arcProgressPath" d="M 10 6 A 20 20 0 0 1 10 38" fill="none" stroke="#C9A561" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="52" stroke-dashoffset="52" />
+          </svg>
+        </div>
+      </div>
+      <div class="mini-progress"><div class="mini-progress-fill" id="miniProgressFill"></div></div>
     </div>
-    <button class="icon-btn" id="miniPlayBtn" style="background:var(--gold);color:#120B0D;">▶</button>
-    <button class="icon-btn" id="miniNextBtn">⏭</button>
-    <div class="mini-progress"><div class="mini-progress-fill" id="miniProgressFill"></div></div>
   </div>
 
   <!-- Bottom Navigation -->
   <nav class="bottom-nav">
     <button class="nav-btn active" data-tab="library">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-      <span>Archivo</span>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span>Inicio</span>
     </button>
     <button class="nav-btn" data-tab="search">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-      <span>Descubrir</span>
+      <span>Buscar</span>
     </button>
     <button class="nav-btn" data-tab="playlists">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15V6M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM12 12H3M16 6H3M12 18H3"/></svg>
-      <span>Listas</span>
+      <span>Biblioteca</span>
     </button>
-    <button class="nav-btn" data-tab="eq">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>
-      <span>EQ</span>
+    <button class="nav-btn" data-tab="social">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>Social</span>
     </button>
   </nav>
 
   <!-- Editorial Fullscreen View (Vinyl + Liner Notes + Synced Lyrics) -->
   <div class="now-sheet" id="nowSheet">
     <div style="display:flex;justify-content:space-between;align-items:center;max-width:1080px;width:100%;margin:0 auto;">
-      <button class="btn-glass" id="closeNowSheetBtn">⌄ Bajar</button>
+      <button class="btn-glass" id="closeNowSheetBtn">Bajar</button>
       <span style="font-size:0.7rem;letter-spacing:0.14em;color:var(--gold);text-transform:uppercase;">AURA · ARCHIVO EDITORIAL</span>
-      <button class="btn-glass" id="jumpToEqBtn">🎛️ EQ</button>
+      <button class="btn-glass" id="jumpToEqBtn">EQ</button>
     </div>
 
     <div class="editorial-grid">
-      <!-- Left: Vinyl Sleeve + Digital Liner Notes -->
+      <!-- Left: Vinyl Sleeve + Controls -->
       <div>
         <div class="vinyl-stage" id="vinylStage">
           <div class="vinyl-disc"></div>
@@ -658,10 +944,22 @@
           <div id="bigArtist" style="font-size:0.9rem;color:var(--gold);margin-top:2px;">—</div>
         </div>
 
-        <div class="liner-notes">
-          <div class="liner-row"><span>Formato</span><span id="linerFormat">—</span></div>
-          <div class="liner-row"><span>Tamaño</span><span id="linerSize">—</span></div>
-          <div class="liner-row"><span>Modo</span><span id="linerSource">Sin anuncios</span></div>
+        <!-- Clean Controls Above Lyrics -->
+        <div class="now-controls" style="margin:0 0 14px 0;">
+          <div>
+            <input type="range" id="scrubBar" class="scrub-bar" min="0" max="100" value="0" />
+            <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:var(--muted);margin-top:4px;">
+              <span id="timeCur">0:00</span>
+              <span id="timeDur">0:00</span>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:center;align-items:center;gap:16px;">
+            <button class="tactile-btn" id="bigFavBtn" title="Favorita"><svg style="width:16px;height:16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>
+            <button class="tactile-btn" id="bigPrevBtn" title="Anterior"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+            <button class="tactile-btn primary" id="bigPlayBtn" style="width:58px;height:58px;" title="Reproducir / Pausar"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+            <button class="tactile-btn" id="bigNextBtn" title="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zm-10 12 8.5-6L6 6z"/></svg></button>
+            <button class="tactile-btn" id="bigAddPlBtn" title="Playlist o Radio"><svg style="width:16px;height:16px;" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></button>
+          </div>
         </div>
       </div>
 
@@ -674,22 +972,6 @@
         <div id="lyricsBody">
           <div class="lyric-line">Reproduce una canción para cargar su letra en tiempo real sin descargar nada adicional.</div>
         </div>
-      </div>
-    </div>
-
-    <!-- Clean Bottom Controls -->
-    <div class="now-controls">
-      <div>
-        <input type="range" id="scrubBar" class="scrub-bar" min="0" max="100" value="0" />
-        <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:var(--muted);margin-top:4px;">
-          <span id="timeCur">0:00</span>
-          <span id="timeDur">0:00</span>
-        </div>
-      </div>
-      <div style="display:flex;justify-content:center;align-items:center;gap:22px;">
-        <button class="icon-btn" id="bigPrevBtn" style="width:44px;height:44px;">⏮</button>
-        <button class="icon-btn" id="bigPlayBtn" style="width:56px;height:56px;font-size:1.3rem;background:var(--gold);color:#120B0D;">▶</button>
-        <button class="icon-btn" id="bigNextBtn" style="width:44px;height:44px;">⏭</button>
       </div>
     </div>
   </div>
@@ -707,9 +989,106 @@
           <option value="">Archivo General</option>
         </select>
       </label>
-      <button class="btn-gold" id="dlAudioBtn">🎵 Solo Audio Ultra Liviano (~2 MB .m4a)</button>
-      <button class="btn-glass" id="dlVideoBtn" style="padding:11px;">🎬 Video (.mp4 ≤480p)</button>
+      <button class="btn-gold" id="dlEcoBtn">Audio Super Ligero (~1.5 MB .m4a)</button>
+      <button class="btn-glass" id="dlAudioBtn" style="padding:11px;">Audio Alta Fidelidad (256 kbps AAC)</button>
+      <button class="btn-glass" id="dlVideoBtn" style="padding:11px;">Video (.mp4 480p)</button>
       <div id="dlStatus" style="font-size:0.82rem;color:var(--gold);"></div>
+    </div>
+  </div>
+
+  <!-- Equalizer Modal (inside player) -->
+  <div class="modal-backdrop" id="eqModal">
+    <div class="sheet-modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="color:var(--gold);">Ecualizador Studio</strong>
+        <button class="btn-glass" id="closeEqModal">Cerrar</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <button class="btn-glass" id="eqToggleBtn">EQ: ACTIVO</button>
+        <select id="eqPreset" style="background:#0A0809;color:#F7F3EE;border:1px solid var(--border);border-radius:10px;padding:7px 12px;">
+          <option value="normal">Normal (Plano)</option>
+          <option value="bass">Bass Boost</option>
+          <option value="pop">Pop Brillante</option>
+          <option value="urbano">Urbano</option>
+          <option value="rock">Rock</option>
+          <option value="acustico">Acústico / Voz</option>
+        </select>
+      </div>
+      <div class="eq-grid" id="eqBands"></div>
+    </div>
+  </div>
+
+  <!-- Add to Playlist & Send Modal (Spotify style) -->
+  <div class="modal-backdrop" id="addToPlaylistModal">
+    <div class="sheet-modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="color:var(--gold);">Playlist o Enviar</strong>
+        <button class="btn-glass" id="closeAddPlaylistModal">Cerrar</button>
+      </div>
+      <div id="addPlTrackName" style="font-size:0.86rem;color:var(--text-soft);"></div>
+      <div id="addPlList" style="display:grid;gap:8px;max-height:160px;overflow-y:auto;"></div>
+      <div style="display:flex;gap:8px;margin-top:4px;">
+        <input id="quickNewPlInput" type="text" placeholder="Nueva playlist..." style="flex:1;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:9px 12px;color:var(--text);" />
+        <button class="btn-gold" id="quickCreatePlBtn">Crear</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:4px;border-top:1px solid var(--border);padding-top:10px;">
+        <button class="btn-gold" id="startRadioFromTrackBtn" style="flex:1;">Ir a la Radio (Recomendados)</button>
+        <button class="btn-glass" id="addToQueueBtn">A la Cola</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:4px;border-top:1px solid var(--border);padding-top:10px;">
+        <select id="sendTrackUserSelect" style="flex:1;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:9px 12px;color:var(--text);"></select>
+        <button class="btn-glass" id="sendTrackBtn">Enviar</button>
+      </div>
+      <div id="sendTrackMsg" style="font-size:0.78rem;color:var(--gold);"></div>
+    </div>
+  </div>
+
+  <!-- Spotify-style Song Radio Modal (Ver recomendados + Guardar Radio como Playlist) -->
+  <div class="modal-backdrop" id="radioModal">
+    <div class="sheet-modal" style="max-width:540px;max-height:85vh;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong id="radioModalTitle" style="color:var(--gold);">Radio de la canción</strong>
+        <button class="btn-glass" id="closeRadioModal">Cerrar</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-gold" id="radioPlayAllBtn" style="flex:1;padding:8px 12px;font-size:0.8rem;">Reproducir Radio</button>
+        <button class="btn-glass" id="radioShuffleBtn" style="padding:8px 12px;font-size:0.8rem;">Aleatorio</button>
+        <button class="btn-glass" id="radioSavePlBtn" style="padding:8px 12px;font-size:0.8rem;border-color:rgba(212,175,106,0.35);color:var(--gold);">Guardar Radio</button>
+      </div>
+      <div id="radioMsg" style="font-size:0.78rem;color:var(--gold);"></div>
+      <div id="radioTrackList" class="track-list" style="max-height:48vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Migrar Me Gusta de Spotify Modal -->
+  <div class="modal-backdrop" id="spotifyLikesModal">
+    <div class="sheet-modal" style="max-width:500px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="color:var(--gold);">Migrar Me Gusta de Spotify</strong>
+        <button class="btn-glass" id="closeSpotifyLikesModal">Cerrar</button>
+      </div>
+      <div style="font-size:0.78rem;color:var(--muted);line-height:1.45;">
+        <strong style="color:var(--text);">Forma más fácil (iPhone / Android / PC en 2 toques):</strong><br/>
+        1. Toca <strong style="color:var(--gold);">Abrir Exportify</strong>, entra con tu Spotify y toca <strong>Export</strong> en <em>Liked Songs</em>.<br/>
+        2. Toca <strong style="color:var(--gold);">Subir archivo descargado</strong> y elige <code>liked_songs.csv</code> en Descargas.
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span style="font-size:0.76rem;color:var(--muted);">Guardar en:</span>
+        <select id="spotifyLikesDest" style="flex:1;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:8px 10px;color:var(--text);font-size:0.8rem;">
+          <option value="new">Nueva playlist "Me Gusta (Spotify)"</option>
+          <option value="fav">Directo a mis Favoritas</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="https://exportify.net/" target="_blank" rel="noopener" class="btn-gold" style="flex:1;text-align:center;text-decoration:none;">1. Abrir Exportify</a>
+        <button class="btn-glass" id="spotifyCsvBtn" style="flex:1;border-color:rgba(212,175,106,0.45);color:var(--gold);">2. Subir archivo</button>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:8px;display:grid;gap:8px;">
+        <span style="font-size:0.74rem;color:var(--muted);">O pega canciones manualmente (Canción - Artista o enlaces de Spotify):</span>
+        <textarea id="spotifyLikesText" rows="3" placeholder="Ej: Sabrina Carpenter - Please Please Please" style="width:100%;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);font-size:0.82rem;resize:vertical;"></textarea>
+        <button class="btn-glass" id="importPastedLikesBtn">Importar texto pegado</button>
+      </div>
+      <div id="spotifyLikesModalMsg" style="font-size:0.78rem;color:var(--gold);"></div>
     </div>
   </div>
 
@@ -717,50 +1096,45 @@
   <div class="modal-backdrop" id="authModal">
     <div class="sheet-modal">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <strong style="color:var(--gold);">👤 Perfiles & Cuenta AURA</strong>
-        <button class="btn-glass" id="closeAuthModal">✕</button>
+        <strong style="color:var(--gold);">Perfiles y Cuenta AURA</strong>
+        <button class="btn-glass" id="closeAuthModal">Cerrar</button>
       </div>
-      <div id="profilesGrid" style="display:flex;gap:10px;flex-wrap:wrap;"></div>
+      <div id="renameBox" class="hidden" style="display:flex;gap:8px;">
+        <input id="renameInput" type="text" autocomplete="off" placeholder="Nuevo nombre único..." style="flex:1;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:9px 12px;color:var(--text);" />
+        <button class="btn-gold" id="saveRenameBtn">Guardar</button>
+      </div>
+      <div id="googleBtnWrap" class="hidden" style="display:flex;justify-content:center;min-height:42px;"></div>
       <div style="display:flex;gap:8px;">
         <button class="btn-gold" id="tabLoginBtn" style="flex:1;padding:8px;">Iniciar Sesión</button>
         <button class="btn-glass" id="tabRegBtn" style="flex:1;padding:8px;">Crear Cuenta</button>
       </div>
-      <input id="authUser" type="text" placeholder="Usuario (ej. maria, juan)" style="background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);" />
-      <input id="authName" type="text" class="hidden" placeholder="Nombre visible (ej. Maria)" style="background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);" />
-      <input id="authPass" type="password" placeholder="Contraseña o PIN" style="background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);" />
+      <input id="authUser" type="text" autocomplete="off" placeholder="Tu correo o usuario único" style="background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);" />
+      <input id="authName" type="text" autocomplete="off" class="hidden" placeholder="Nombre único en AURA" style="background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);" />
+      <input id="authPass" type="password" autocomplete="new-password" placeholder="Contraseña o PIN" style="background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);" />
       <button class="btn-gold" id="authSubmitBtn">Entrar</button>
       <div id="authMsg" style="font-size:0.8rem;color:var(--gold);"></div>
       <button class="btn-glass hidden" id="logoutBtn">Cerrar Sesión</button>
     </div>
   </div>
 
-  <!-- Cloud & Widget Settings Modal -->
+  <!-- Clean User Settings Modal -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="sheet-modal">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <strong style="color:var(--gold);">☁️ Nube (Sin PC) & Widget iPhone</strong>
-        <button class="btn-glass" id="closeSettingsModal">✕</button>
+        <strong style="color:var(--gold);">Ajustes</strong>
+        <button class="btn-glass" id="closeSettingsModal">Cerrar</button>
       </div>
-      <p style="margin:0;font-size:0.82rem;color:var(--muted);line-height:1.45;">
-        Perfil independiente (para que tu novio tenga su propia biblioteca sin mezclar canciones):
-      </p>
+      <p style="margin:0;font-size:0.82rem;color:var(--muted);">Nombre de usuario visible:</p>
       <div style="display:flex;gap:8px;">
-        <input id="profileInput" type="text" placeholder="maria o novio" style="flex:1;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);" />
-        <button class="btn-gold" id="saveProfileBtn">Cambiar Perfil</button>
+        <input id="settingsNameInput" type="text" placeholder="Tu nombre en AURA..." style="flex:1;background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);" />
+        <button class="btn-gold" id="settingsSaveNameBtn">Guardar</button>
       </div>
-      <div style="display:flex;gap:8px;margin-top:4px;">
-        <input type="file" id="cookiesFileInput" accept=".txt" class="hidden" />
-        <button class="btn-glass" id="uploadCookiesBtn" style="flex:1;">🍪 Subir cookies.txt (Desbloquear YouTube)</button>
-      </div>
-      <div id="cookiesMsg" style="font-size:0.78rem;color:var(--gold);"></div>
-      <p style="margin:6px 0 0;font-size:0.82rem;color:var(--muted);line-height:1.45;">
-        Pega aquí tu enlace HTTPS de Render/Koyeb para usar AURA en tu iPhone con tu PC apagado:
-      </p>
-      <input id="cloudUrlInput" type="url" placeholder="https://tu-app.onrender.com" style="background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);" />
-      <div style="display:flex;gap:8px;">
-        <button class="btn-gold" id="saveCloudUrlBtn" style="flex:1;">Guardar</button>
-        <button class="btn-glass" id="resetCloudUrlBtn">Usar Local</button>
-      </div>
+      <p style="margin:6px 0 0;font-size:0.82rem;color:var(--muted);">Calidad de audio al descargar:</p>
+      <select id="audioQualitySelect" style="background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);">
+        <option value="eco">Super Ligera (~1.5 MB · Menos que Spotify)</option>
+        <option value="hi">Alta Fidelidad (256 kbps AAC · Estilo Apple Music)</option>
+      </select>
+      <div id="settingsMsg" style="font-size:0.78rem;color:var(--gold);"></div>
     </div>
   </div>
 
@@ -768,7 +1142,8 @@
 
   <script>
     const CACHE_NAME = 'mi-spotify-offline-v1';
-    const LS_LIB = 'mi_spotify_lib_v2';
+    const lsLibKey = () => 'mi_spotify_lib_v2_' + state.userProfile;
+    const lsLastKey = () => 'mi_spotify_last_played_v1_' + state.userProfile;
     const LS_OFFLINE = 'mi_spotify_offline_v2';
     const LS_LOCAL_TRACKS = 'mi_spotify_local_tracks_v2';
     const LS_CLOUD_URL = 'mi_spotify_cloud_url_v2';
@@ -786,7 +1161,7 @@
       currentUser: null,
       userProfile: new URLSearchParams(location.search).get('user') || localStorage.getItem(LS_USER) || 'maria',
       apiBase: localStorage.getItem(LS_CLOUD_URL) || '',
-      library: { tracks: [], playlists: [{ id: 'fav', name: 'Favoritas (Viajes)', trackIds: [] }] },
+      library: { tracks: [], playlists: [{ id: 'fav', name: 'Favoritas', trackIds: [] }] },
       localTracks: [],
       searchResults: [],
       queue: [],
@@ -893,13 +1268,115 @@
       filters.forEach((f, i) => { f.gain.value = eqActive ? Number($('eq-s-' + i)?.value || 0) : 0; });
     });
 
-    // Discovery Sliders UI
-    const FAM_LABELS = ['Tus gustos', 'Equilibrado', 'Underground'];
-    const ENG_LABELS = ['Chill / Íntimo', 'Normal', 'Alta Energía'];
-    const ERA_LABELS = ['Clásicos 70s-90s', 'Estudio', 'Live / Acústico'];
-    $('slFam').oninput = (e) => $('lblFam').textContent = FAM_LABELS[e.target.value];
-    $('slEng').oninput = (e) => $('lblEng').textContent = ENG_LABELS[e.target.value];
-    $('slEra').oninput = (e) => $('lblEra').textContent = ERA_LABELS[e.target.value];
+    // Expandable Genre / Discovery Pills
+    const GENRE_TIERS = [
+      [
+        { label: 'Pop Nuevo', q: 'new pop hits official audio' },
+        { label: 'Urbano', q: 'reggaeton urbano hits nuevos' },
+        { label: 'R&B', q: 'r&b soul chill new music' },
+        { label: 'Indie', q: 'indie alternative underground music' },
+        { label: 'Jazz / Soul', q: 'modern jazz neo soul session' },
+        { label: 'Electrónica', q: 'melodic house electronic mix' },
+        { label: 'Rock', q: 'alternative rock essentials' },
+        { label: 'Acústico', q: 'acoustic live session unplugged' }
+      ],
+      [
+        { label: 'Salsa', q: 'salsa clasica y romantica exitos' },
+        { label: 'Bachata', q: 'bachata romantica hits' },
+        { label: 'Vallenato', q: 'vallenato clasico y nuevo' },
+        { label: 'Merengue', q: 'merengue clasico fiesta' },
+        { label: 'Cumbia', q: 'cumbia exitos latino' },
+        { label: 'Baladas', q: 'baladas romanticas en espanol' },
+        { label: 'Boleros', q: 'boleros clasicos guitarra' },
+        { label: 'Regional', q: 'musica regional mexicana hits' },
+        { label: 'Flamenco', q: 'flamenco pop chill' },
+        { label: 'Bossanova', q: 'bossa nova jazz relax' }
+      ],
+      [
+        { label: 'Lo-Fi', q: 'lofi hip hop chill beats' },
+        { label: 'Synthwave', q: 'synthwave retro 80s night drive' },
+        { label: 'Deep House', q: 'deep house sunset mix' },
+        { label: 'Techno', q: 'melodic techno club set' },
+        { label: 'Trap', q: 'latin trap y trap usa hits' },
+        { label: 'Drill', q: 'uk drill ny drill instrumental' },
+        { label: 'Phonk', q: 'drift phonk bass mix' },
+        { label: 'Afrobeats', q: 'afrobeats hits 2025 2026' },
+        { label: 'Reggae', q: 'reggae roots dub chill' },
+        { label: 'Disco / Funk', q: 'nu disco funk groove' }
+      ],
+      [
+        { label: 'K-Pop', q: 'kpop hits new releases' },
+        { label: 'Hip-Hop Clásico', q: '90s hip hop boom bap classics' },
+        { label: 'Neo-Soul', q: 'neo soul chill vocals' },
+        { label: 'Shoegaze', q: 'shoegaze dream pop essentials' },
+        { label: 'Alternative', q: 'alt pop dark r&b' },
+        { label: 'Punk', q: 'pop punk classic rock' },
+        { label: 'Metal', q: 'heavy metal rock classics' },
+        { label: 'Country', q: 'modern country acoustic hits' },
+        { label: 'Blues', q: 'blues guitar slow session' },
+        { label: 'Clásica', q: 'classical piano violin masterpieces' }
+      ],
+      [
+        { label: 'Bandas Sonoras', q: 'epic movie soundtracks hans zimmer' },
+        { label: 'Ambient', q: 'ambient atmospheric sleep focus' },
+        { label: 'Instrumental', q: 'instrumental piano guitar chill' },
+        { label: 'Noche / Chill', q: 'late night chill r&b vibes' },
+        { label: 'Entrenamiento', q: 'workout gym high energy mix' },
+        { label: 'Fiesta', q: 'party dance hits mix' }
+      ]
+    ];
+    let genreTier = 1;
+    let activeGenreLabel = '';
+    const genreWrap = $('genreChips');
+    function renderGenres() {
+      genreWrap.innerHTML = '';
+      const visible = GENRE_TIERS.slice(0, genreTier).flat();
+      visible.forEach((g) => {
+        const b = document.createElement('button');
+        b.className = 'btn-glass';
+        b.style.padding = '5px 11px';
+        b.style.fontSize = '0.74rem';
+        if (activeGenreLabel === g.label) {
+          b.style.borderColor = 'rgba(212,175,106,0.55)';
+          b.style.color = 'var(--gold)';
+        }
+        b.textContent = g.label;
+        b.onclick = () => {
+          activeGenreLabel = g.label;
+          renderGenres();
+          $('searchInput').value = g.q;
+          doSearch(false);
+        };
+        genreWrap.appendChild(b);
+      });
+      if (genreTier < GENRE_TIERS.length) {
+        const moreBtn = document.createElement('button');
+        moreBtn.className = 'btn-glass';
+        moreBtn.style.padding = '5px 12px';
+        moreBtn.style.fontSize = '0.74rem';
+        moreBtn.style.borderColor = 'rgba(212,175,106,0.4)';
+        moreBtn.style.color = 'var(--gold)';
+        moreBtn.textContent = 'Más géneros +';
+        moreBtn.onclick = () => { genreTier++; renderGenres(); };
+        genreWrap.appendChild(moreBtn);
+      } else {
+        const lessBtn = document.createElement('button');
+        lessBtn.className = 'btn-glass';
+        lessBtn.style.padding = '5px 12px';
+        lessBtn.style.fontSize = '0.74rem';
+        lessBtn.textContent = 'Ver menos';
+        lessBtn.onclick = () => { genreTier = 1; renderGenres(); };
+        genreWrap.appendChild(lessBtn);
+      }
+    }
+    renderGenres();
+
+    // Artist filter in Descubrir
+    let activeArtistFilter = '';
+    $('artistFilterInput').oninput = (e) => {
+      activeArtistFilter = e.target.value.trim().toLowerCase();
+      renderSearch();
+    };
 
     // Lyrics Parser (LRC -> [{ time, text }]) + Live Loader without downloading song
     function parseLRC(lrc) {
@@ -1015,7 +1492,7 @@
       });
     }
 
-    $('importLocalBtn').onclick = () => $('localFileInput').click();
+    // (Local file import removed per clean UI)
     $('localFileInput').onchange = async (e) => {
       for (const file of Array.from(e.target.files || [])) {
         const trackId = 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
@@ -1053,15 +1530,41 @@
         const res = await fetch(apiUrl('/api/info'));
         const data = await res.json();
         state.library = data.library || state.library;
-        localStorage.setItem(LS_LIB, JSON.stringify(state.library));
-        $('serverPill').textContent = state.apiBase ? '☁️ Nube Activa' : `● ${data.ip}`;
+        localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
+        $('serverPill').textContent = 'En línea';
       } catch {
-        const cached = localStorage.getItem(LS_LIB);
+        const cached = localStorage.getItem(lsLibKey());
         if (cached) state.library = JSON.parse(cached);
-        $('serverPill').textContent = '✈ Modo Offline';
+        $('serverPill').textContent = 'Modo Offline';
       }
       renderAll();
+      restoreLastPlayed();
       handleDeepLink();
+    }
+
+    function restoreLastPlayed() {
+      if (state.currentIndex >= 0 && state.queue.length) return;
+      try {
+        const saved = JSON.parse(localStorage.getItem(lsLastKey()) || 'null');
+        if (!saved || !saved.track) return;
+        state.queue = Array.isArray(saved.queue) && saved.queue.length ? saved.queue : [saved.track];
+        state.currentIndex = Math.max(0, Math.min(saved.currentIndex || 0, state.queue.length - 1));
+        const tr = state.queue[state.currentIndex];
+        const art = tr.thumbnail || defaultThumbSvg();
+        $('miniTitle').textContent = tr.title;
+        $('miniSub').textContent = `${tr.artist} · Toca ▶ para continuar`;
+        $('heroTitle').textContent = tr.title;
+        $('heroArtist').textContent = tr.artist;
+        $('bigTitle').textContent = tr.title;
+        $('bigArtist').textContent = tr.artist;
+        $('bigArt').src = art;
+        if (tr.thumbnail) {
+          $('heroLabelImg').src = tr.thumbnail;
+          $('heroLabel').classList.add('has-art');
+        }
+        syncPlayerHearts();
+        loadLyricsForTrack(tr);
+      } catch (_) {}
     }
 
     function handleDeepLink() {
@@ -1078,23 +1581,93 @@
 
     function switchTab(name) {
       document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
-      ['library', 'search', 'playlists', 'eq'].forEach((t) => $('tab-' + t).classList.toggle('hidden', t !== name));
+      ['library', 'search', 'playlists', 'social'].forEach((t) => $('tab-' + t).classList.toggle('hidden', t !== name));
+      if (name === 'social') loadSocialData();
     }
     document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 
     function renderAll() { renderLibrary(); renderSearch(); renderPlaylists(); }
 
+    function isTrackLiked(trackId) {
+      const fav = (state.library.playlists || []).find((p) => p.id === 'fav') || (state.library.playlists || [])[0];
+      return !!(fav && fav.trackIds.includes(trackId));
+    }
+
+    function syncPlayerHearts() {
+      const cur = state.queue[state.currentIndex];
+      const liked = cur ? isTrackLiked(cur.trackId) : false;
+      const svg = liked ? SVG_HEART_FILLED : SVG_HEART_OUTLINE;
+      if ($('miniFavBtn')) $('miniFavBtn').innerHTML = svg;
+      if ($('bigFavBtn')) $('bigFavBtn').innerHTML = svg;
+    }
+
+    async function toggleFavoriteTrack(tr) {
+      const res = await fetch(apiUrl('/api/playlists'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'toggleFavorite', trackId: tr.trackId, track: tr })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        state.library = data.library;
+        localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
+        syncPlayerHearts();
+        renderAll();
+      }
+    }
+
+    let pendingAddTrack = null;
+    function openAddToPlaylistModal(tr) {
+      pendingAddTrack = tr;
+      $('sendTrackMsg').textContent = '';
+      if (!$('sendTrackUserSelect').options.length) loadSocialData();
+      $('addPlTrackName').textContent = `${tr.title} — ${tr.artist}`;
+      const list = $('addPlList');
+      list.innerHTML = '';
+      (state.library.playlists || []).forEach((pl) => {
+        const btn = document.createElement('button');
+        btn.className = 'btn-glass';
+        btn.style.display = 'flex';
+        btn.style.justifyContent = 'space-between';
+        const has = pl.trackIds.includes(tr.trackId);
+        btn.innerHTML = `<span>${esc(pl.name)}</span><span style="color:var(--gold);">${has ? 'Agregada' : '+ Agregar'}</span>`;
+        btn.onclick = async () => {
+          const res = await fetch(apiUrl('/api/playlists'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'addTrack', playlistId: pl.id, trackId: tr.trackId, track: tr })
+          });
+          const data = await res.json();
+          if (data.ok) {
+            state.library = data.library;
+            localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
+            $('addToPlaylistModal').classList.remove('open');
+            renderAll();
+          }
+        };
+        list.appendChild(btn);
+      });
+      $('addToPlaylistModal').classList.add('open');
+    }
+
+    const SVG_HEART_OUTLINE = '<svg style="width:14px;height:14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
+    const SVG_HEART_FILLED = '<svg style="width:14px;height:14px;fill:#9E2B38;" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+    const SVG_PLUS = '<svg style="width:14px;height:14px;" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>';
+    const SVG_CHECK = '<svg style="width:14px;height:14px;" viewBox="0 0 24 24"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
+    const SVG_DL = '<svg style="width:14px;height:14px;" viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zm7-18v10.17l3.59-3.58L17 10l-5 5-5-5 1.41-1.41L11 12.17V2h1z"/></svg>';
+
     function renderLibrary() {
       const list = allTracks();
       const wrap = $('libraryList');
       if (!list.length) {
-        wrap.innerHTML = '<div class="glass-panel" style="color:var(--muted);">Aún no hay pistas guardadas. Ve a <b>Descubrir</b> para escuchar sin descargar o guardar en Audio (~2 MB).</div>';
+        wrap.innerHTML = '<div class="glass-panel" style="color:var(--muted);">Aún no hay pistas guardadas. Ve a <b>Descubrir</b> para escuchar, dar corazón o guardar offline.</div>';
         return;
       }
       wrap.innerHTML = '';
       list.forEach((tr, idx) => {
         const isOffline = tr.isLocalFile || state.offlineUrls.has(tr.mediaUrl);
         const isPlaying = state.queue[state.currentIndex]?.trackId === tr.trackId;
+        const liked = isTrackLiked(tr.trackId);
         const row = document.createElement('div');
         row.className = 'track-item' + (isPlaying ? ' playing' : '');
         row.innerHTML = `
@@ -1103,12 +1676,17 @@
             <div class="track-title">${esc(tr.title)}</div>
             <div class="track-sub">${esc(tr.artist)} · ${tr.mode === 'video' ? 'Video' : 'Audio'} · ${tr.sizeMB} MB</div>
           </div>
-          <button class="icon-btn ${isOffline ? 'saved' : ''}">${isOffline ? '✓' : '⬇'}</button>
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            <button class="tactile-btn fav-btn" style="width:34px;height:34px;" title="Favorita">${liked ? SVG_HEART_FILLED : SVG_HEART_OUTLINE}</button>
+            <button class="tactile-btn addpl-btn" style="width:34px;height:34px;" title="Agregar a playlist">${SVG_PLUS}</button>
+            <button class="tactile-btn off-btn ${isOffline ? 'saved' : ''}" style="width:34px;height:34px;" title="Offline">${isOffline ? SVG_CHECK : SVG_DL}</button>
+          </div>
         `;
         row.querySelector('.track-info').onclick = () => playTrack(list, idx);
-        row.querySelector('.icon-btn').onclick = async (e) => {
+        row.querySelector('.fav-btn').onclick = () => toggleFavoriteTrack(tr);
+        row.querySelector('.addpl-btn').onclick = () => openAddToPlaylistModal(tr);
+        row.querySelector('.off-btn').onclick = async () => {
           if (isOffline) return;
-          e.target.textContent = '⏳';
           await cacheMediaUrl(tr.mediaUrl).catch(() => {});
           renderLibrary();
         };
@@ -1119,7 +1697,43 @@
     function renderSearch() {
       const wrap = $('searchList');
       wrap.innerHTML = '';
-      state.searchResults.forEach((item, idx) => {
+      const chips = $('artistChips');
+      chips.innerHTML = '';
+      const uniqueArtists = [...new Set(state.searchResults.map((x) => x.artist).filter(Boolean))].slice(0, 8);
+      if (uniqueArtists.length > 1) {
+        const allBtn = document.createElement('button');
+        allBtn.className = activeArtistFilter === '' ? 'btn-gold' : 'btn-glass';
+        allBtn.style.padding = '5px 11px';
+        allBtn.style.fontSize = '0.74rem';
+        allBtn.textContent = 'Todos';
+        allBtn.onclick = () => { activeArtistFilter = ''; $('artistFilterInput').value = ''; renderSearch(); };
+        chips.appendChild(allBtn);
+        uniqueArtists.forEach((art) => {
+          const b = document.createElement('button');
+          b.className = activeArtistFilter === art.toLowerCase() ? 'btn-gold' : 'btn-glass';
+          b.style.padding = '5px 11px';
+          b.style.fontSize = '0.74rem';
+          b.textContent = art;
+          b.onclick = () => { activeArtistFilter = art.toLowerCase(); $('artistFilterInput').value = art; renderSearch(); };
+          chips.appendChild(b);
+        });
+      }
+      const filtered = activeArtistFilter
+        ? state.searchResults.filter((x) => String(x.artist || '').toLowerCase().includes(activeArtistFilter))
+        : state.searchResults;
+      filtered.forEach((item, idx) => {
+        const streamTrack = {
+          trackId: 'stream_' + item.id,
+          id: item.id,
+          mode: 'audio',
+          title: item.title,
+          artist: item.artist,
+          thumbnail: item.thumbnail,
+          sizeMB: 'Stream',
+          mediaUrl: `/api/stream?id=${encodeURIComponent(item.id)}&q=${encodeURIComponent(item.title + ' ' + item.artist)}`,
+          isStream: true
+        };
+        const liked = isTrackLiked(streamTrack.trackId);
         const row = document.createElement('div');
         row.className = 'track-item';
         row.innerHTML = `
@@ -1128,9 +1742,15 @@
             <div class="track-title">${esc(item.title)}</div>
             <div class="track-sub">${esc(item.artist)} · ${item.duration || ''}</div>
           </div>
-          <button class="icon-btn stream-btn" title="Escuchar sin descargar" style="background:var(--gold);color:#120B0D;">▶</button>
-          <button class="icon-btn dl-btn" title="Descargar Audio o Video">⬇</button>
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            <button class="tactile-btn fav-btn" style="width:34px;height:34px;" title="Favorita">${liked ? SVG_HEART_FILLED : SVG_HEART_OUTLINE}</button>
+            <button class="tactile-btn addpl-btn" style="width:34px;height:34px;" title="Agregar a playlist">${SVG_PLUS}</button>
+            <button class="tactile-btn primary stream-btn" style="width:34px;height:34px;" title="Escuchar">${SVG_PLAY}</button>
+            <button class="tactile-btn dl-btn" style="width:34px;height:34px;" title="Descargar">${SVG_DL}</button>
+          </div>
         `;
+        row.querySelector('.fav-btn').onclick = () => toggleFavoriteTrack(streamTrack);
+        row.querySelector('.addpl-btn').onclick = () => openAddToPlaylistModal(streamTrack);
         row.querySelector('.stream-btn').onclick = () => {
           const streamList = state.searchResults.map((r) => ({
             trackId: 'stream_' + r.id,
@@ -1150,33 +1770,118 @@
       });
     }
 
+    let expandedPlaylists = new Set();
     function renderPlaylists() {
       const wrap = $('playlistsWrap');
       wrap.innerHTML = '';
       const list = allTracks();
       (state.library.playlists || []).forEach((pl) => {
         const tracks = pl.trackIds.map((id) => list.find((t) => t.trackId === id)).filter(Boolean);
+        const isOpen = expandedPlaylists.has(pl.id);
         const card = document.createElement('div');
         card.className = 'glass-panel';
         card.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <div>
+            <div class="pl-toggle" style="cursor:pointer;flex:1;min-width:140px;">
               <strong>${esc(pl.name)}</strong>
-              <div style="font-size:0.78rem;color:var(--muted);">${tracks.length} pistas</div>
+              <div style="font-size:0.76rem;color:var(--muted);">${tracks.length} pistas · Toca para ${isOpen ? 'cerrar' : 'abrir'}</div>
             </div>
-            <div style="display:flex;gap:8px;">
-              <button class="btn-gold play-pl" style="padding:7px 14px;font-size:0.8rem;">▶ Tocar</button>
-              <button class="btn-glass off-pl">📥 Offline</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn-gold play-pl" style="padding:6px 12px;font-size:0.76rem;">Reproducir</button>
+              <button class="btn-glass shuffle-pl" style="padding:6px 11px;font-size:0.76rem;">Aleatorio</button>
+              <button class="btn-glass smart-pl" style="padding:6px 11px;font-size:0.76rem;">+ Mix YouTube</button>
+              <button class="btn-glass off-pl" style="padding:6px 11px;font-size:0.76rem;">Offline</button>
             </div>
           </div>
+          <div class="pl-tracks ${isOpen ? '' : 'hidden'}" style="margin-top:12px;display:grid;gap:8px;border-top:1px solid var(--border);padding-top:10px;"></div>
         `;
+        card.querySelector('.pl-toggle').onclick = () => {
+          if (expandedPlaylists.has(pl.id)) expandedPlaylists.delete(pl.id);
+          else expandedPlaylists.add(pl.id);
+          renderPlaylists();
+        };
         card.querySelector('.play-pl').onclick = () => { if (tracks.length) playTrack(tracks, 0); };
+        card.querySelector('.shuffle-pl').onclick = () => {
+          if (!tracks.length) return;
+          const sh = [...tracks];
+          for (let i = sh.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [sh[i], sh[j]] = [sh[j], sh[i]];
+          }
+          playTrack(sh, 0);
+        };
+        card.querySelector('.smart-pl').onclick = async (e) => {
+          if (!tracks.length) return;
+          e.target.textContent = 'Mezclando...';
+          try {
+            const seed = tracks[Math.floor(Math.random() * tracks.length)];
+            const q = `${seed.title} ${seed.artist}`;
+            const res = await fetch(apiUrl(`/api/radio?id=${encodeURIComponent(seed.id || '')}&q=${encodeURIComponent(q)}`));
+            const data = await res.json();
+            const existingIds = new Set(tracks.map((t) => t.id));
+            const recs = (data.items || [])
+              .filter((r) => !existingIds.has(r.id))
+              .slice(0, 12)
+              .map((r) => ({
+                trackId: 'stream_' + r.id, id: r.id, mode: 'audio', title: r.title, artist: r.artist,
+                thumbnail: r.thumbnail, sizeMB: 'Recomendado YT',
+                mediaUrl: `/api/stream?id=${encodeURIComponent(r.id)}&q=${encodeURIComponent(r.title + ' ' + r.artist)}`,
+                isStream: true
+              }));
+            const mixed = [];
+            const maxL = Math.max(tracks.length, recs.length);
+            for (let i = 0; i < maxL; i++) {
+              if (tracks[i]) mixed.push(tracks[i]);
+              if (recs[i]) mixed.push(recs[i]);
+            }
+            e.target.textContent = '+ Mix YouTube';
+            if (mixed.length) playTrack(mixed, 0);
+          } catch (_) {
+            e.target.textContent = '+ Mix YouTube';
+          }
+        };
         card.querySelector('.off-pl').onclick = async (e) => {
-          e.target.textContent = '⏳...';
+          e.target.textContent = 'Guardando...';
           for (const t of tracks) await cacheMediaUrl(t.mediaUrl).catch(() => {});
-          e.target.textContent = '✓ Offline';
+          e.target.textContent = 'Listo Offline';
           renderLibrary();
         };
+
+        const trWrap = card.querySelector('.pl-tracks');
+        if (isOpen) {
+          if (!tracks.length) {
+            trWrap.innerHTML = '<div style="font-size:0.8rem;color:var(--muted);">No hay canciones en esta playlist todavía.</div>';
+          } else {
+            tracks.forEach((tr, idx) => {
+              const row = document.createElement('div');
+              row.className = 'track-item';
+              row.style.padding = '7px 10px';
+              row.innerHTML = `
+                <img class="cover" style="width:40px;height:40px;" src="${tr.thumbnail || defaultThumbSvg()}" alt="" />
+                <div class="track-info">
+                  <div class="track-title" style="font-size:0.84rem;">${esc(tr.title)}</div>
+                  <div class="track-sub" style="font-size:0.72rem;">${esc(tr.artist)}</div>
+                </div>
+                <button class="tactile-btn rm-pl-btn" style="width:30px;height:30px;font-size:0.75rem;" title="Quitar de playlist">×</button>
+              `;
+              row.querySelector('.track-info').onclick = () => playTrack(tracks, idx);
+              row.querySelector('.rm-pl-btn').onclick = async () => {
+                const res = await fetch(apiUrl('/api/playlists'), {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action: 'removeTrack', playlistId: pl.id, trackId: tr.trackId })
+                });
+                const d = await res.json();
+                if (d.ok) {
+                  state.library = d.library;
+                  localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
+                  syncPlayerHearts();
+                  renderAll();
+                }
+              };
+              trWrap.appendChild(row);
+            });
+          }
+        }
         wrap.appendChild(card);
       });
     }
@@ -1197,12 +1902,18 @@
       $('miniArt').src = art;
       $('miniTitle').textContent = track.title;
       $('miniSub').textContent = track.artist;
+      $('heroTitle').textContent = track.title;
+      $('heroArtist').textContent = track.artist;
+      if (track.thumbnail) {
+        $('heroLabelImg').src = track.thumbnail;
+        $('heroLabel').classList.add('has-art');
+      } else {
+        $('heroLabelImg').src = '';
+        $('heroLabel').classList.remove('has-art');
+      }
       $('bigArt').src = art;
       $('bigTitle').textContent = track.title;
       $('bigArtist').textContent = track.artist;
-      $('linerFormat').textContent = track.isStream ? 'Stream Directo' : (track.mode === 'video' ? 'MP4 480p' : 'M4A AAC 72kbps');
-      $('linerSize').textContent = track.isStream ? 'Sin descarga' : `${track.sizeMB} MB`;
-      $('linerSource').textContent = track.isStream ? 'Reproducción sin ocupar espacio' : 'Archivo Offline Listo';
 
       if (track.mode === 'video') {
         audioEl.pause();
@@ -1215,15 +1926,51 @@
         $('bigVideo').pause();
         $('bigVideo').classList.add('hidden');
         $('vinylStage').classList.remove('hidden');
+        audioEl.pause();
+        try { audioEl.currentTime = 0; } catch (_) {}
+        $('scrubBar').value = 0;
+        $('heroScrub').value = 0;
+        $('timeCur').textContent = '0:00';
+        $('timeDur').textContent = '0:00';
+        $('heroTimeCur').textContent = '0:00';
+        $('heroTimeDur').textContent = '0:00';
+        $('arcTimeLabel').textContent = '0:00';
+        $('miniProgressFill').style.width = '0%';
+        $('heroArcCircle').style.strokeDashoffset = '666';
+        $('arcProgressPath').style.strokeDashoffset = '52';
         ensureAudioCtx();
         audioEl.src = src;
+        audioEl.load();
         audioEl.play().catch(() => {});
       }
 
       updatePlayIcons(true);
+      syncPlayerHearts();
       updateMediaSession(track, art);
+      try {
+        localStorage.setItem(lsLastKey(), JSON.stringify({
+          track,
+          queue: state.queue.slice(0, 30),
+          currentIndex: state.currentIndex
+        }));
+      } catch (_) {}
       renderLibrary();
       loadLyricsForTrack(track);
+      const nextTr = list[idx + 1];
+      if (nextTr && nextTr.isStream) {
+        fetch(apiUrl('/api/prefetch'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: nextTr.id, q: `${nextTr.title} ${nextTr.artist}` })
+        }).catch(() => {});
+      }
+      if (jamMode === 'host' && jamRoomCode) {
+        fetch(apiUrl('/api/social/jam'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ room: jamRoomCode, track, playing: true, position: 0 })
+        }).catch(() => {});
+      }
     }
 
     function updateMediaSession(track, artUrl) {
@@ -1244,10 +1991,16 @@
       setH('seekto', (d) => { if (d?.seekTime != null) audioEl.currentTime = d.seekTime; });
     }
 
+    const SVG_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+    const SVG_PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
     function updatePlayIcons(playing) {
-      const icon = playing ? '⏸' : '▶';
-      $('miniPlayBtn').textContent = icon;
-      $('bigPlayBtn').textContent = icon;
+      const svg = playing ? SVG_PAUSE : SVG_PLAY;
+      $('miniPlayBtn').innerHTML = svg;
+      $('bigPlayBtn').innerHTML = svg;
+      $('heroPlayBtn').innerHTML = svg;
+      $('heroVinyl').classList.toggle('spinning', !!playing);
+      $('heroTonearm').classList.toggle('engaged', !!playing);
+      $('miniTonearm').classList.toggle('engaged', !!playing);
       const curTrack = state.queue[state.currentIndex];
       if (playing && curTrack) {
         $('miniArt').src = curTrack.thumbnail || defaultThumbSvg();
@@ -1261,7 +2014,12 @@
 
     function togglePlay() {
       const active = !$('bigVideo').classList.contains('hidden') ? $('bigVideo') : audioEl;
-      if (!active.src) return;
+      if (!active.src) {
+        if (state.queue.length && state.currentIndex >= 0) {
+          playTrack(state.queue, state.currentIndex);
+        }
+        return;
+      }
       if (active.paused) {
         if (active === audioEl) ensureAudioCtx();
         active.play().catch(() => {});
@@ -1274,25 +2032,64 @@
 
     $('miniPlayBtn').onclick = togglePlay;
     $('bigPlayBtn').onclick = togglePlay;
+    $('heroPlayBtn').onclick = togglePlay;
     $('miniNextBtn').onclick = () => { if (state.currentIndex + 1 < state.queue.length) playTrack(state.queue, state.currentIndex + 1); };
     $('bigNextBtn').onclick = $('miniNextBtn').onclick;
+    $('heroNextBtn').onclick = $('miniNextBtn').onclick;
     $('bigPrevBtn').onclick = () => { if (state.currentIndex > 0) playTrack(state.queue, state.currentIndex - 1); };
+    $('heroPrevBtn').onclick = $('bigPrevBtn').onclick;
+    $('arcPrevBtn').onclick = $('bigPrevBtn').onclick;
+    $('heroLyricsBtn').onclick = () => $('nowSheet').classList.add('open');
+    $('arcEqBtn').onclick = () => $('nowSheet').classList.add('open');
+    $('miniFavBtn').onclick = () => { const cur = state.queue[state.currentIndex]; if (cur) toggleFavoriteTrack(cur); };
+    $('bigFavBtn').onclick = $('miniFavBtn').onclick;
+    $('bigAddPlBtn').onclick = () => { const cur = state.queue[state.currentIndex]; if (cur) openAddToPlaylistModal(cur); };
 
     audioEl.addEventListener('error', () => {
       updatePlayIcons(false);
-      $('miniSub').textContent = '⚠️ YouTube pidió cookies.txt o archivo local (toca ⚙️)';
+      $('miniSub').textContent = 'Error cargando pista — revisa cookies.txt en Ajustes';
     });
-    audioEl.addEventListener('ended', () => {
-      if (state.currentIndex + 1 < state.queue.length) playTrack(state.queue, state.currentIndex + 1);
-      else updatePlayIcons(false);
+    audioEl.addEventListener('ended', async () => {
+      if (state.currentIndex + 1 < state.queue.length) {
+        playTrack(state.queue, state.currentIndex + 1);
+      } else {
+        const cur = state.queue[state.currentIndex];
+        if (cur) {
+          $('miniSub').textContent = 'Buscando recomendados...';
+          try {
+            const q = `${cur.title} ${cur.artist}`;
+            const res = await fetch(apiUrl(`/api/radio?id=${encodeURIComponent(cur.id || '')}&q=${encodeURIComponent(q)}`));
+            const data = await res.json();
+            const items = (data.items || []).filter((r) => r.id !== cur.id);
+            if (items.length) {
+              const nextQueue = items.map((r) => ({
+                trackId: 'stream_' + r.id, id: r.id, mode: 'audio', title: r.title, artist: r.artist,
+                thumbnail: r.thumbnail, sizeMB: 'Radio',
+                mediaUrl: `/api/stream?id=${encodeURIComponent(r.id)}&q=${encodeURIComponent(r.title + ' ' + r.artist)}`,
+                isStream: true
+              }));
+              playTrack(nextQueue, 0);
+              return;
+            }
+          } catch (_) {}
+        }
+        updatePlayIcons(false);
+      }
     });
     audioEl.addEventListener('timeupdate', () => {
       if (!audioEl.duration) return;
-      const pct = (audioEl.currentTime / audioEl.duration) * 100;
+      const ratio = audioEl.currentTime / audioEl.duration;
+      const pct = ratio * 100;
       $('miniProgressFill').style.width = pct + '%';
       $('scrubBar').value = pct;
+      $('heroScrub').value = pct;
       $('timeCur').textContent = fmtTime(audioEl.currentTime);
       $('timeDur').textContent = fmtTime(audioEl.duration);
+      $('heroTimeCur').textContent = fmtTime(audioEl.currentTime);
+      $('heroTimeDur').textContent = fmtTime(audioEl.duration);
+      $('arcTimeLabel').textContent = fmtTime(audioEl.currentTime);
+      $('heroArcCircle').style.strokeDashoffset = String(666 - 666 * ratio);
+      $('arcProgressPath').style.strokeDashoffset = String(52 - 52 * ratio);
       syncLyricsHighlight(audioEl.currentTime);
       if ('mediaSession' in navigator && navigator.mediaSession.setPositionState) {
         try { navigator.mediaSession.setPositionState({ duration: audioEl.duration, playbackRate: audioEl.playbackRate || 1, position: audioEl.currentTime }); } catch (_) {}
@@ -1301,37 +2098,74 @@
     $('scrubBar').addEventListener('input', (e) => {
       if (audioEl.duration) audioEl.currentTime = (Number(e.target.value) / 100) * audioEl.duration;
     });
+    $('heroScrub').addEventListener('input', (e) => {
+      if (audioEl.duration) audioEl.currentTime = (Number(e.target.value) / 100) * audioEl.duration;
+    });
 
     $('openNowPlayingBtn').onclick = () => $('nowSheet').classList.add('open');
     $('closeNowSheetBtn').onclick = () => $('nowSheet').classList.remove('open');
-    $('jumpToEqBtn').onclick = () => { $('nowSheet').classList.remove('open'); switchTab('eq'); };
+    $('jumpToEqBtn').onclick = () => $('eqModal').classList.add('open');
+    $('closeEqModal').onclick = () => $('eqModal').classList.remove('open');
 
-    async function doSearch() {
-      let q = $('searchInput').value.trim();
-      if (!q) return;
-      if (!/^https?:\/\//i.test(q)) {
-        const fam = Number($('slFam').value);
-        const eng = Number($('slEng').value);
-        const era = Number($('slEra').value);
-        if (fam === 2) q += ' indie underground';
-        if (eng === 0) q += ' chill acoustic';
-        else if (eng === 2) q += ' remix workout';
-        if (era === 0) q += ' 80s 90s classic';
-        else if (era === 2) q += ' live session';
+    let lastSearchQuery = '';
+    let searchOffset = 0;
+    let searchHasMore = false;
+    let searchLoading = false;
+
+    async function doSearch(append = false) {
+      const q = $('searchInput').value.trim();
+      if (!q || searchLoading) return;
+      if (!append) {
+        lastSearchQuery = q;
+        searchOffset = 0;
+        searchHasMore = !/^https?:\/\//i.test(q);
+        activeArtistFilter = '';
+        $('artistFilterInput').value = '';
+        state.searchResults = [];
+        $('searchHint').textContent = 'Buscando sin anuncios...';
+      } else {
+        if (!searchHasMore) return;
+        $('searchSentinel').textContent = 'Cargando más resultados...';
       }
-      $('searchHint').textContent = '⏳ Buscando sin anuncios...';
+      searchLoading = true;
       try {
-        const res = await fetch(apiUrl('/api/search?q=' + encodeURIComponent(q)));
+        const res = await fetch(apiUrl(`/api/search?q=${encodeURIComponent(lastSearchQuery)}&offset=${searchOffset}&limit=20`));
         const data = await res.json();
-        state.searchResults = data.items || [];
-        $('searchHint').textContent = state.searchResults.length ? `${state.searchResults.length} pistas listas para escuchar (▶) o descargar (⬇).` : 'Sin resultados.';
+        const batch = data.items || [];
+        if (append) {
+          state.searchResults = [...state.searchResults, ...batch];
+        } else {
+          state.searchResults = batch;
+        }
+        searchOffset += batch.length;
+        if (batch.length < 20 || /^https?:\/\//i.test(lastSearchQuery)) searchHasMore = false;
+        $('searchHint').textContent = state.searchResults.length ? `${state.searchResults.length} pistas encontradas (baja para ver más).` : 'Sin resultados.';
+        $('searchSentinel').textContent = searchHasMore ? 'Desliza hacia abajo para cargar más...' : '';
         renderSearch();
+        if (!append && batch.length) {
+          batch.slice(0, 2).forEach((r) => {
+            fetch(apiUrl('/api/prefetch'), {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: r.id, q: `${r.title} ${r.artist}` })
+            }).catch(() => {});
+          });
+        }
       } catch {
-        $('searchHint').textContent = 'Sin conexión con tu servidor (configura tu enlace en ⚙️ o enciende el servidor).';
+        $('searchHint').textContent = 'Sin conexión con el servidor.';
+      } finally {
+        searchLoading = false;
       }
     }
-    $('searchBtn').onclick = doSearch;
-    $('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+    if ('IntersectionObserver' in window) {
+      const obs = new IntersectionObserver((entries) => {
+        if (entries[0]?.isIntersecting && searchHasMore && !searchLoading && !$('tab-search').classList.contains('hidden')) {
+          doSearch(true);
+        }
+      }, { rootMargin: '250px' });
+      obs.observe($('searchSentinel'));
+    }
+    $('searchBtn').onclick = () => doSearch(false);
+    $('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(false); });
 
     function openDownloadModal(item) {
       state.pendingItem = item;
@@ -1349,32 +2183,36 @@
     }
     $('closeDownloadModal').onclick = () => $('downloadModal').classList.remove('open');
 
-    async function startDownload(mode) {
+    async function startDownload(mode, qualityOverride) {
       const item = state.pendingItem;
       if (!item) return;
-      $('dlStatus').textContent = mode === 'audio' ? '⏳ Comprimiendo audio (~2 MB)...' : '⏳ Descargando video (.mp4)...';
+      const quality = qualityOverride || localStorage.getItem('mi_spotify_quality') || 'eco';
+      $('dlStatus').textContent = mode === 'audio'
+        ? (quality === 'eco' ? 'Guardando audio ligero...' : 'Guardando en Alta Fidelidad (256 kbps AAC)...')
+        : 'Guardando video...';
       try {
         const res = await fetch(apiUrl('/api/download'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            id: item.id, mode, title: item.title, artist: item.artist, thumbnail: item.thumbnail, url: item.url,
+            id: item.id, mode, quality, title: item.title, artist: item.artist, thumbnail: item.thumbnail, url: item.url,
             playlistId: $('modalPlaylistSelect').value || undefined
           })
         });
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || 'Error');
         state.library = data.library;
-        localStorage.setItem(LS_LIB, JSON.stringify(state.library));
+        localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
         await cacheMediaUrl(data.track.mediaUrl).catch(() => {});
-        $('dlStatus').textContent = `✓ Guardado (${data.track.sizeMB} MB) listo offline.`;
+        $('dlStatus').textContent = `Guardado (${data.track.sizeMB} MB) listo offline.`;
         renderAll();
         setTimeout(() => $('downloadModal').classList.remove('open'), 850);
       } catch (err) {
         $('dlStatus').textContent = 'Error: ' + err.message;
       }
     }
-    $('dlAudioBtn').onclick = () => startDownload('audio');
+    $('dlAudioBtn').onclick = () => startDownload('audio', 'hi');
+    $('dlEcoBtn').onclick = () => startDownload('audio', 'eco');
     $('dlVideoBtn').onclick = () => startDownload('video');
 
     $('spotifyImportBtn').onclick = async () => {
@@ -1390,7 +2228,7 @@
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || 'Error');
         state.library = data.library;
-        localStorage.setItem(LS_LIB, JSON.stringify(state.library));
+        localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
         $('spotifyImportInput').value = '';
         $('spotifyImportMsg').textContent = `✓ "${data.playlistName}" migrada con ${data.count} canciones.`;
         renderAll();
@@ -1410,48 +2248,510 @@
       const data = await res.json();
       if (data.ok) {
         state.library = data.library;
-        localStorage.setItem(LS_LIB, JSON.stringify(state.library));
+        localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
         $('newPlaylistInput').value = '';
         renderPlaylists();
       }
     };
 
-    $('cacheAllBtn').onclick = async () => {
-      $('cacheAllBtn').textContent = '⏳ Guardando...';
-      for (const tr of state.library.tracks || []) {
-        if (!state.offlineUrls.has(tr.mediaUrl)) await cacheMediaUrl(tr.mediaUrl).catch(() => {});
-      }
-      $('cacheAllBtn').textContent = '✓ Todo Offline';
-      renderLibrary();
-    };
+    // Social: Jam, Blend, Collab, Inbox & Send
+    let jamMode = '';
+    let jamRoomCode = '';
+    let jamPollTimer = null;
+    let lastJamTrackId = '';
 
-    let authMode = 'login';
-    async function openAuthModal() {
-      $('authMsg').textContent = '';
-      $('authModal').classList.add('open');
-      $('logoutBtn').classList.toggle('hidden', !state.token);
+    async function loadSocialData() {
       try {
-        const res = await fetch(apiUrl('/api/auth/profiles'));
-        const data = await res.json();
-        const grid = $('profilesGrid');
-        grid.innerHTML = '';
-        (data.profiles || []).forEach((pr) => {
-          const btn = document.createElement('button');
-          btn.className = 'btn-glass';
-          btn.style.display = 'inline-flex';
-          btn.style.alignItems = 'center';
-          btn.style.gap = '6px';
-          btn.innerHTML = `<span style="width:10px;height:10px;border-radius:50%;background:${pr.color || '#D4AF6A'};display:inline-block;"></span>${esc(pr.displayName)}`;
-          btn.onclick = () => {
-            $('authUser').value = pr.username;
-            $('tabLoginBtn').click();
-            $('authPass').focus();
-          };
-          grid.appendChild(btn);
+        const [friendsRes, profRes, inboxRes] = await Promise.all([
+          fetch(apiUrl('/api/social/friends')),
+          fetch(apiUrl('/api/auth/profiles')),
+          fetch(apiUrl('/api/social/inbox'))
+        ]);
+        const friendsData = await friendsRes.json();
+        const profData = await profRes.json();
+        const inboxData = await inboxRes.json();
+
+        const myIdEl = $('mySocialId');
+        if (myIdEl) myIdEl.textContent = friendsData.myUsername || friendsData.myDisplayName || 'Invitado';
+
+        const friends = friendsData.friends || [];
+        const allProfiles = (profData.profiles || []).filter((p) => p.id !== friendsData.myId);
+        const contactPool = friends.length ? friends : allProfiles;
+
+        const fl = $('friendsList');
+        if (fl) {
+          fl.innerHTML = friends.length
+            ? ''
+            : '<div style="font-size:0.76rem;color:var(--muted);">Aún no tienes amigos agregados. Escribe el correo o usuario de tu novio o amigos arriba.</div>';
+          friends.forEach((f) => {
+            const row = document.createElement('div');
+            row.className = 'track-item';
+            row.style.padding = '8px 10px';
+            row.innerHTML = `
+              <div style="width:34px;height:34px;border-radius:50%;background:${f.color || '#D4AF6A'};color:#0A0809;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${esc((f.displayName || '?').slice(0,1).toUpperCase())}</div>
+              <div class="track-info">
+                <div class="track-title">${esc(f.displayName)}</div>
+                <div class="track-sub">${esc(f.username || '')}</div>
+              </div>
+              <button class="btn-glass send-f" style="font-size:0.72rem;padding:5px 10px;border-color:rgba(212,175,106,0.35);color:var(--gold);">Enviar canción</button>
+              <button class="btn-glass rem-f" style="font-size:0.7rem;padding:5px 8px;">Quitar</button>
+            `;
+            row.querySelector('.send-f').onclick = async () => {
+              const cur = state.queue[state.currentIndex];
+              if (!cur) { $('addFriendMsg').textContent = 'Primero reproduce una canción para enviársela.'; return; }
+              const r = await fetch(apiUrl('/api/social/send'), {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ toUser: f.id, track: cur })
+              });
+              const d = await r.json();
+              $('addFriendMsg').textContent = d.ok ? `Enviaste "${cur.title}" a ${f.displayName}.` : (d.error || 'Error');
+            };
+            row.querySelector('.rem-f').onclick = async () => {
+              await fetch(apiUrl('/api/social/friends/remove'), {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ friendId: f.id })
+              });
+              loadSocialData();
+            };
+            fl.appendChild(row);
+          });
+        }
+
+        const curTrack = state.queue[state.currentIndex];
+        if ($('socialCurTrackLabel')) {
+          $('socialCurTrackLabel').textContent = curTrack
+            ? `Sonando ahora: ${curTrack.title} — ${curTrack.artist}`
+            : 'Reproduce una canción para enviarla con 1 clic, o usa el botón + de cualquier canción.';
+        }
+
+        for (const selId of ['blendUserSelect', 'collabUserSelect', 'sendTrackUserSelect', 'socialSendFriendSelect']) {
+          const sel = $(selId);
+          if (!sel) continue;
+          sel.innerHTML = '';
+          if (!contactPool.length) {
+            const o = document.createElement('option');
+            o.value = '';
+            o.textContent = 'Agrega un amigo arriba primero';
+            sel.appendChild(o);
+          } else {
+            contactPool.forEach((p) => {
+              const o = document.createElement('option');
+              o.value = p.id;
+              o.textContent = friends.length ? p.displayName : `${p.displayName} (${p.username})`;
+              sel.appendChild(o);
+            });
+          }
+        }
+        const cPl = $('collabPlSelect');
+        if (cPl) {
+          cPl.innerHTML = '';
+          (state.library.playlists || []).forEach((pl) => {
+            const o = document.createElement('option');
+            o.value = pl.id;
+            o.textContent = pl.name;
+            cPl.appendChild(o);
+          });
+        }
+        const inbox = inboxData.items || [];
+        const wrap = $('socialInboxList');
+        wrap.innerHTML = inbox.length ? '' : '<div class="glass-panel" style="color:var(--muted);">Aún no te han enviado canciones.</div>';
+        inbox.forEach((tr, idx) => {
+          const row = document.createElement('div');
+          row.className = 'track-item';
+          row.innerHTML = `
+            <img class="cover" src="${tr.thumbnail || defaultThumbSvg()}" alt="" />
+            <div class="track-info">
+              <div class="track-title">${esc(tr.title)}</div>
+              <div class="track-sub">${esc(tr.artist)} · Enviada por ${esc(tr.sentBy || 'Amigo')}</div>
+            </div>
+            <button class="tactile-btn primary" style="width:34px;height:34px;">${SVG_PLAY}</button>
+          `;
+          row.querySelector('.track-info').onclick = () => playTrack(inbox, idx);
+          row.querySelector('button').onclick = () => playTrack(inbox, idx);
+          wrap.appendChild(row);
         });
       } catch (_) {}
     }
 
+    $('refreshInboxBtn').onclick = loadSocialData;
+    $('addFriendBtn').onclick = async () => {
+      const q = $('addFriendInput').value.trim();
+      if (!q) return;
+      $('addFriendMsg').textContent = 'Buscando contacto...';
+      const res = await fetch(apiUrl('/api/social/friends'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: q })
+      });
+      const d = await res.json();
+      if (d.ok) {
+        $('addFriendInput').value = '';
+        $('addFriendMsg').textContent = `¡${d.friend.displayName} agregado a tus amigos!`;
+        loadSocialData();
+      } else {
+        $('addFriendMsg').textContent = d.error || 'No se pudo agregar.';
+      }
+    };
+    $('copyInviteBtn').onclick = async () => {
+      const myU = $('mySocialId').textContent || '';
+      const msg = `Entra a AURA Music conmigo: ${location.origin}/ — Inicia sesión con tu correo y agrégame como amiga: ${myU}`;
+      try {
+        await navigator.clipboard.writeText(msg);
+        $('addFriendMsg').textContent = 'Invitación copiada. Pégasela por WhatsApp a tu novio o amigos.';
+      } catch (_) {
+        $('addFriendMsg').textContent = msg;
+      }
+    };
+    $('socialSendNowBtn').onclick = async () => {
+      const toUser = $('socialSendFriendSelect').value;
+      const cur = state.queue[state.currentIndex];
+      if (!cur) { $('socialSendNowMsg').textContent = 'Primero reproduce una canción para enviarla.'; return; }
+      if (!toUser) { $('socialSendNowMsg').textContent = 'Primero agrega un amigo arriba.'; return; }
+      const res = await fetch(apiUrl('/api/social/send'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ toUser, track: cur })
+      });
+      const d = await res.json();
+      $('socialSendNowMsg').textContent = d.ok ? `Enviada "${cur.title}".` : (d.error || 'Error');
+    };
+    $('createBlendBtn').onclick = async () => {
+      const withUser = $('blendUserSelect').value;
+      if (!withUser) return;
+      $('blendMsg').textContent = 'Creando Blend...';
+      const res = await fetch(apiUrl('/api/social/blend'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ withUser })
+      });
+      const d = await res.json();
+      if (d.ok) {
+        state.library = d.library;
+        localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
+        $('blendMsg').textContent = `"${d.playlistName}" creada con ${d.count} canciones.`;
+        renderAll();
+      } else $('blendMsg').textContent = d.error || 'Error';
+    };
+
+    $('shareCollabBtn').onclick = async () => {
+      const playlistId = $('collabPlSelect').value;
+      const withUser = $('collabUserSelect').value;
+      if (!playlistId || !withUser) return;
+      const res = await fetch(apiUrl('/api/social/collab'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playlistId, withUser })
+      });
+      const d = await res.json();
+      $('collabMsg').textContent = d.ok ? 'Playlist compartida como colaborativa.' : (d.error || 'Error');
+    };
+
+    $('sendTrackBtn').onclick = async () => {
+      const toUser = $('sendTrackUserSelect').value;
+      if (!toUser || !pendingAddTrack) return;
+      const res = await fetch(apiUrl('/api/social/send'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ toUser, track: pendingAddTrack })
+      });
+      const d = await res.json();
+      $('sendTrackMsg').textContent = d.ok ? 'Canción enviada.' : (d.error || 'Error');
+    };
+
+    $('jamHostBtn').onclick = async () => {
+      const code = ($('jamRoomInput').value.trim() || 'AURA').toUpperCase();
+      $('jamRoomInput').value = code;
+      jamMode = 'host';
+      jamRoomCode = code;
+      clearInterval(jamPollTimer);
+      const cur = state.queue[state.currentIndex] || null;
+      await fetch(apiUrl('/api/social/jam'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ room: code, track: cur, playing: !audioEl.paused, position: audioEl.currentTime || 0 })
+      });
+      $('jamStatus').textContent = `Jam activo como anfitrión — Sala: ${code}`;
+    };
+
+    $('jamJoinBtn').onclick = () => {
+      const code = ($('jamRoomInput').value.trim() || 'AURA').toUpperCase();
+      $('jamRoomInput').value = code;
+      jamMode = 'guest';
+      jamRoomCode = code;
+      clearInterval(jamPollTimer);
+      $('jamStatus').textContent = `Conectado al Jam: ${code}`;
+      jamPollTimer = setInterval(async () => {
+        try {
+          const r = await fetch(apiUrl('/api/social/jam?room=' + encodeURIComponent(code)));
+          const d = await r.json();
+          if (d.state && d.state.track && d.state.track.trackId !== lastJamTrackId) {
+            lastJamTrackId = d.state.track.trackId;
+            $('jamStatus').textContent = `En vivo con ${d.state.host}: ${d.state.track.title}`;
+            playTrack([d.state.track], 0);
+          }
+        } catch (_) {}
+      }, 2500);
+    };
+
+    let currentRadioQueue = [];
+    let currentRadioSeedTitle = '';
+
+    $('addToQueueBtn').onclick = () => {
+      if (!pendingAddTrack) return;
+      state.queue.push(pendingAddTrack);
+      $('sendTrackMsg').textContent = 'Agregada a la cola.';
+    };
+
+    $('closeRadioModal').onclick = () => $('radioModal').classList.remove('open');
+    $('radioPlayAllBtn').onclick = () => {
+      if (currentRadioQueue.length) {
+        $('radioModal').classList.remove('open');
+        playTrack(currentRadioQueue, 0);
+      }
+    };
+    $('radioShuffleBtn').onclick = () => {
+      if (!currentRadioQueue.length) return;
+      const sh = [...currentRadioQueue];
+      for (let i = sh.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [sh[i], sh[j]] = [sh[j], sh[i]];
+      }
+      $('radioModal').classList.remove('open');
+      playTrack(sh, 0);
+    };
+    $('radioSavePlBtn').onclick = async () => {
+      if (!currentRadioQueue.length) return;
+      $('radioMsg').textContent = 'Guardando Radio en Biblioteca...';
+      const plName = `Radio: ${currentRadioSeedTitle || 'Mix YouTube'}`;
+      let res = await fetch(apiUrl('/api/playlists'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create', name: plName, track: currentRadioQueue[0] })
+      });
+      let data = await res.json();
+      if (data.ok && data.library) {
+        const created = data.library.playlists[0];
+        for (const tr of currentRadioQueue.slice(1)) {
+          res = await fetch(apiUrl('/api/playlists'), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'addTrack', playlistId: created.id, trackId: tr.trackId, track: tr })
+          });
+          data = await res.json();
+        }
+        state.library = data.library;
+        localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
+        $('radioMsg').textContent = `"${plName}" guardada en Biblioteca.`;
+        renderAll();
+      }
+    };
+
+    $('startRadioFromTrackBtn').onclick = async () => {
+      if (!pendingAddTrack) return;
+      $('sendTrackMsg').textContent = 'Cargando Radio de YouTube...';
+      try {
+        const q = `${pendingAddTrack.title} ${pendingAddTrack.artist}`;
+        const res = await fetch(apiUrl(`/api/radio?id=${encodeURIComponent(pendingAddTrack.id || '')}&q=${encodeURIComponent(q)}`));
+        const data = await res.json();
+        const items = data.items || [];
+        if (!items.length) throw new Error('No se encontraron recomendaciones.');
+        currentRadioSeedTitle = pendingAddTrack.title;
+        currentRadioQueue = items.map((r) => ({
+          trackId: 'stream_' + r.id,
+          id: r.id,
+          mode: 'audio',
+          title: r.title,
+          artist: r.artist,
+          thumbnail: r.thumbnail,
+          sizeMB: 'Radio',
+          mediaUrl: `/api/stream?id=${encodeURIComponent(r.id)}&q=${encodeURIComponent(r.title + ' ' + r.artist)}`,
+          isStream: true
+        }));
+        $('addToPlaylistModal').classList.remove('open');
+        $('radioModalTitle').textContent = `Radio: ${pendingAddTrack.title}`;
+        $('radioMsg').textContent = `${currentRadioQueue.length} canciones recomendadas por YouTube.`;
+        const listEl = $('radioTrackList');
+        listEl.innerHTML = '';
+        currentRadioQueue.forEach((tr, idx) => {
+          const row = document.createElement('div');
+          row.className = 'track-item';
+          row.style.padding = '8px 10px';
+          row.innerHTML = `
+            <img class="cover" style="width:42px;height:42px;" src="${tr.thumbnail || defaultThumbSvg()}" alt="" />
+            <div class="track-info">
+              <div class="track-title" style="font-size:0.84rem;">${esc(tr.title)}</div>
+              <div class="track-sub" style="font-size:0.72rem;">${esc(tr.artist)}</div>
+            </div>
+            <button class="tactile-btn primary" style="width:32px;height:32px;">${SVG_PLAY}</button>
+          `;
+          row.querySelector('.track-info').onclick = () => { $('radioModal').classList.remove('open'); playTrack(currentRadioQueue, idx); };
+          row.querySelector('button').onclick = () => { $('radioModal').classList.remove('open'); playTrack(currentRadioQueue, idx); };
+          listEl.appendChild(row);
+        });
+        $('radioModal').classList.add('open');
+      } catch (e) {
+        $('sendTrackMsg').textContent = 'Error: ' + e.message;
+      }
+    };
+
+    $('closeAddPlaylistModal').onclick = () => $('addToPlaylistModal').classList.remove('open');
+    $('quickCreatePlBtn').onclick = async () => {
+      const name = $('quickNewPlInput').value.trim();
+      if (!name || !pendingAddTrack) return;
+      const res = await fetch(apiUrl('/api/playlists'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create', name, track: pendingAddTrack })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        state.library = data.library;
+        localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
+        $('quickNewPlInput').value = '';
+        $('addToPlaylistModal').classList.remove('open');
+        renderAll();
+      }
+    };
+
+    $('openSpotifyLikesBtn').onclick = () => {
+      $('spotifyLikesModalMsg').textContent = '';
+      $('spotifyLikesModal').classList.add('open');
+    };
+    $('closeSpotifyLikesModal').onclick = () => $('spotifyLikesModal').classList.remove('open');
+    $('importPastedLikesBtn').onclick = async () => {
+      const text = $('spotifyLikesText').value.trim();
+      if (!text) { $('spotifyLikesModalMsg').textContent = 'Pega primero tus canciones o enlaces de Spotify.'; return; }
+      const dest = $('spotifyLikesDest').value;
+      $('spotifyLikesModalMsg').textContent = 'Resolviendo canciones de Spotify...';
+      try {
+        const res = await fetch(apiUrl('/api/import-spotify-likes'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text,
+            targetPlaylistId: dest === 'fav' ? 'fav' : '',
+            playlistName: 'Me Gusta (Spotify)'
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Error');
+        state.library = data.library;
+        localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
+        $('spotifyLikesText').value = '';
+        $('spotifyLikesModalMsg').textContent = `¡Listo! ${data.count} canciones migradas a "${data.playlistName}".`;
+        $('spotifyImportMsg').textContent = `${data.count} canciones migradas a "${data.playlistName}".`;
+        renderAll();
+      } catch (err) {
+        $('spotifyLikesModalMsg').textContent = 'Error: ' + err.message;
+      }
+    };
+    $('spotifyCsvBtn').onclick = () => $('spotifyCsvInput').click();
+    $('spotifyCsvInput').onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const dest = $('spotifyLikesDest')?.value || 'new';
+      $('spotifyLikesModalMsg').textContent = 'Importando CSV...';
+      $('spotifyImportMsg').textContent = 'Importando CSV...';
+      try {
+        const csvText = await f.text();
+        const res = await fetch(apiUrl('/api/import-spotify-csv'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            csvText,
+            targetPlaylistId: dest === 'fav' ? 'fav' : '',
+            playlistName: 'Me Gusta (Spotify)'
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Error');
+        state.library = data.library;
+        localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
+        $('spotifyLikesModalMsg').textContent = `¡Listo! "${data.playlistName}" migrada (${data.count} canciones).`;
+        $('spotifyImportMsg').textContent = `"${data.playlistName}" migrada (${data.count} canciones).`;
+        renderAll();
+      } catch (err) {
+        $('spotifyLikesModalMsg').textContent = 'Error: ' + err.message;
+        $('spotifyImportMsg').textContent = 'Error: ' + err.message;
+      }
+    };
+
+    $('cacheAllBtn').onclick = async () => {
+      $('cacheAllBtn').textContent = 'Guardando...';
+      for (const tr of state.library.tracks || []) {
+        if (!state.offlineUrls.has(tr.mediaUrl)) await cacheMediaUrl(tr.mediaUrl).catch(() => {});
+      }
+      $('cacheAllBtn').textContent = 'Todo Offline';
+      renderLibrary();
+    };
+
+    let authMode = 'login';
+    let googleClientId = '';
+    async function initGoogleSignIn() {
+      try {
+        const res = await fetch(apiUrl('/api/auth/config'));
+        const cfg = await res.json();
+        googleClientId = cfg.googleClientId || '';
+      } catch (_) {}
+      const wrap = $('googleBtnWrap');
+      wrap.innerHTML = '';
+      if (!googleClientId) {
+        wrap.classList.add('hidden');
+        return;
+      }
+      wrap.classList.remove('hidden');
+      if (window.google && google.accounts && google.accounts.id) {
+        google.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: async (response) => {
+            $('authMsg').textContent = '⏳ Entrando con Google...';
+            try {
+              const r = await fetch(apiUrl('/api/auth/google'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ credential: response.credential })
+              });
+              const data = await r.json();
+              if (!data.ok) throw new Error(data.error || 'Error');
+              state.token = data.token;
+              state.currentUser = data.user;
+              state.userProfile = data.user.id;
+              localStorage.setItem(LS_TOKEN, data.token);
+              localStorage.setItem(LS_USER, data.user.id);
+              setProfileLabel(data.user.displayName);
+              $('authModal').classList.remove('open');
+              loadServerInfo();
+            } catch (err) {
+              $('authMsg').textContent = err.message;
+            }
+          }
+        });
+        google.accounts.id.renderButton(wrap, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with' });
+      }
+    }
+
+    async function openAuthModal() {
+      $('authMsg').textContent = '';
+      $('authModal').classList.add('open');
+      $('logoutBtn').classList.toggle('hidden', !state.token);
+      $('renameBox').classList.toggle('hidden', !state.token);
+      if (state.currentUser) $('renameInput').value = state.currentUser.displayName || '';
+      initGoogleSignIn();
+    }
+
+    function setProfileLabel(name) {
+      const sp = $('profilePill').querySelector('span');
+      if (sp) sp.textContent = name || 'Cuenta';
+    }
+    $('saveRenameBtn').onclick = async () => {
+      const displayName = $('renameInput').value.trim();
+      if (!displayName) return;
+      const res = await fetch(apiUrl('/api/auth/update-name'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName })
+      });
+      const data = await res.json();
+      if (data.ok && data.user) {
+        state.currentUser = data.user;
+        setProfileLabel(data.user.displayName);
+        $('authMsg').textContent = 'Nombre actualizado.';
+      } else {
+        $('authMsg').textContent = data.error || 'No se pudo actualizar.';
+      }
+    };
     $('profilePill').onclick = openAuthModal;
     $('closeAuthModal').onclick = () => $('authModal').classList.remove('open');
     $('tabLoginBtn').onclick = () => {
@@ -1483,7 +2783,7 @@
         state.userProfile = data.user.id;
         localStorage.setItem(LS_TOKEN, data.token);
         localStorage.setItem(LS_USER, data.user.id);
-        $('profilePill').textContent = `👤 ${data.user.displayName}`;
+        setProfileLabel(data.user.displayName);
         $('authPass').value = '';
         $('authModal').classList.remove('open');
         loadServerInfo();
@@ -1495,7 +2795,7 @@
       state.token = '';
       state.currentUser = null;
       localStorage.removeItem(LS_TOKEN);
-      $('profilePill').textContent = '👤 Cuenta';
+      setProfileLabel('Cuenta');
       $('authModal').classList.remove('open');
       loadServerInfo();
     };
@@ -1503,52 +2803,53 @@
       fetch(apiUrl('/api/auth/me')).then((r) => r.json()).then((d) => {
         if (d.authenticated && d.user) {
           state.currentUser = d.user;
-          $('profilePill').textContent = `👤 ${d.user.displayName}`;
+          setProfileLabel(d.user.displayName);
         }
       }).catch(() => {});
     }
 
-    $('openSettingsBtn').onclick = () => { $('cloudUrlInput').value = state.apiBase; $('profileInput').value = state.userProfile; $('cookiesMsg').textContent = ''; $('settingsModal').classList.add('open'); };
-    $('uploadCookiesBtn').onclick = () => $('cookiesFileInput').click();
-    $('cookiesFileInput').onchange = async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const content = await file.text();
-      $('cookiesMsg').textContent = '⏳ Guardando cookies...';
-      try {
-        const res = await fetch(apiUrl('/api/cookies'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content })
-        });
-        const data = await res.json();
-        $('cookiesMsg').textContent = data.ok ? '✓ ' + data.message : 'Error: ' + data.error;
-      } catch (err) {
-        $('cookiesMsg').textContent = 'Error subiendo cookies';
+    $('openSettingsBtn').onclick = () => {
+      $('settingsNameInput').value = state.currentUser ? state.currentUser.displayName : '';
+      $('audioQualitySelect').value = localStorage.getItem('mi_spotify_quality') || 'eco';
+      $('settingsMsg').textContent = '';
+      $('settingsModal').classList.add('open');
+    };
+    $('closeSettingsModal').onclick = () => $('settingsModal').classList.remove('open');
+    $('audioQualitySelect').onchange = (e) => {
+      localStorage.setItem('mi_spotify_quality', e.target.value);
+      $('settingsMsg').textContent = 'Calidad guardada.';
+    };
+    $('settingsSaveNameBtn').onclick = async () => {
+      const displayName = $('settingsNameInput').value.trim();
+      if (!displayName) return;
+      if (!state.token) {
+        $('settingsMsg').textContent = 'Inicia sesión primero en Cuenta para guardar tu nombre.';
+        return;
+      }
+      const res = await fetch(apiUrl('/api/auth/update-name'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName })
+      });
+      const data = await res.json();
+      if (data.ok && data.user) {
+        state.currentUser = data.user;
+        setProfileLabel(data.user.displayName);
+        $('settingsMsg').textContent = 'Nombre actualizado.';
+      } else {
+        $('settingsMsg').textContent = data.error || 'No se pudo actualizar.';
       }
     };
-    $('saveProfileBtn').onclick = () => {
-      const p = $('profileInput').value.trim().toLowerCase() || 'maria';
-      state.userProfile = p;
-      localStorage.setItem(LS_USER, p);
-      $('settingsModal').classList.remove('open');
-      loadServerInfo();
-    };
-    $('serverPill').onclick = $('openSettingsBtn').onclick;
-    $('closeSettingsModal').onclick = () => $('settingsModal').classList.remove('open');
-    $('saveCloudUrlBtn').onclick = () => {
-      state.apiBase = $('cloudUrlInput').value.trim();
-      localStorage.setItem(LS_CLOUD_URL, state.apiBase);
-      $('settingsModal').classList.remove('open');
-      loadServerInfo();
-    };
-    $('resetCloudUrlBtn').onclick = () => {
-      state.apiBase = '';
-      localStorage.removeItem(LS_CLOUD_URL);
-      $('cloudUrlInput').value = '';
-      $('settingsModal').classList.remove('open');
-      loadServerInfo();
-    };
+
+    // Mantener visible el campo al abrir el teclado en iPhone dentro de modales
+    document.addEventListener('focusin', (e) => {
+      const el = e.target;
+      if (el && el.closest && el.closest('.sheet-modal')) {
+        setTimeout(() => {
+          try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
+        }, 280);
+      }
+    });
 
     function fmtTime(sec) {
       const s = Math.floor(sec || 0);

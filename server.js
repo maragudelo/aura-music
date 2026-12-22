@@ -13,6 +13,7 @@ const MEDIA_DIR = path.join(ROOT, 'downloads');
 const DATA_FILE = path.join(ROOT, 'library.json');
 const USERS_FILE = path.join(ROOT, 'users.json');
 const SESSIONS_FILE = path.join(ROOT, 'sessions.json');
+const AUTH_CFG_FILE = path.join(ROOT, 'auth_config.json');
 const COOKIES_FILE = path.join(ROOT, 'cookies.txt');
 
 if (!fs.existsSync(MEDIA_DIR)) fs.mkdirSync(MEDIA_DIR, { recursive: true });
@@ -30,9 +31,17 @@ function getLibraryFile(user) {
 function loadLibrary(user) {
   const file = getLibraryFile(user);
   try {
-    if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (fs.existsSync(file)) {
+      const lib = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const fav = (lib.playlists || []).find((p) => p.id === 'fav' && p.name === 'Favoritas (Viajes)');
+      if (fav) {
+        fav.name = 'Favoritas';
+        saveLibrary(lib, user);
+      }
+      return lib;
+    }
   } catch (_) {}
-  return { tracks: [], playlists: [{ id: 'fav', name: 'Favoritas (Viajes)', trackIds: [] }] };
+  return { tracks: [], playlists: [{ id: 'fav', name: 'Favoritas', trackIds: [] }] };
 }
 
 function saveLibrary(lib, user) {
@@ -75,11 +84,8 @@ function getLocalIP() {
   return '127.0.0.1';
 }
 
-function runYtDlp(args) {
+function spawnYtDlpRaw(finalArgs) {
   return new Promise((resolve, reject) => {
-    const baseArgs = ['--js-runtimes', 'node', ...args];
-    if (process.env.PROXY_URL) baseArgs.unshift('--proxy', process.env.PROXY_URL);
-    const finalArgs = fs.existsSync(COOKIES_FILE) ? ['--cookies', COOKIES_FILE, ...baseArgs] : baseArgs;
     const p = spawn('yt-dlp', finalArgs, { windowsHide: true });
     let out = '';
     let err = '';
@@ -91,6 +97,65 @@ function runYtDlp(args) {
     });
     p.on('error', reject);
   });
+}
+
+let lastCookieRefreshAt = 0;
+let cookieRefreshPromise = null;
+async function autoRefreshYouTubeCookies() {
+  const now = Date.now();
+  if (now - lastCookieRefreshAt < 10 * 60 * 1000) return false;
+  if (cookieRefreshPromise) return cookieRefreshPromise;
+  lastCookieRefreshAt = now;
+  cookieRefreshPromise = (async () => {
+    const browsers = process.platform === 'win32'
+      ? ['edge', 'firefox', 'brave', 'chrome']
+      : ['firefox', 'chrome', 'chromium'];
+    for (const b of browsers) {
+      try {
+        await spawnYtDlpRaw([
+          '--cookies-from-browser', b,
+          '--cookies', COOKIES_FILE,
+          '--skip-download',
+          '--no-warnings',
+          'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+        ]);
+        if (fs.existsSync(COOKIES_FILE) && fs.statSync(COOKIES_FILE).size > 200) {
+          console.log(`[AURA] Cookies de YouTube actualizadas automáticamente desde ${b}.`);
+          return true;
+        }
+      } catch (_) {}
+    }
+    return false;
+  })();
+  try {
+    return await cookieRefreshPromise;
+  } finally {
+    cookieRefreshPromise = null;
+  }
+}
+
+async function runYtDlp(args) {
+  const baseArgs = ['--js-runtimes', 'node', '--concurrent-fragments', '4', ...args];
+  if (process.env.PROXY_URL) baseArgs.unshift('--proxy', process.env.PROXY_URL);
+  const withCookies = fs.existsSync(COOKIES_FILE)
+    ? ['--cookies', COOKIES_FILE, ...baseArgs]
+    : baseArgs;
+  try {
+    return await spawnYtDlpRaw(withCookies);
+  } catch (err) {
+    if (!/not a bot|cookies|sign in|confirm you|403/i.test(err.message || '')) {
+      throw err;
+    }
+    // 1) Intentar renovar cookies.txt automáticamente desde Edge/Firefox/Brave/Chrome
+    const refreshed = await autoRefreshYouTubeCookies();
+    if (refreshed && fs.existsSync(COOKIES_FILE)) {
+      try {
+        return await spawnYtDlpRaw(['--cookies', COOKIES_FILE, ...baseArgs]);
+      } catch (_) {}
+    }
+    // 2) Fallback sin cookies usando cliente Android/iOS (evita cookies vencidas en IP residencial)
+    return await spawnYtDlpRaw(['--extractor-args', 'youtube:player_client=android,ios', ...baseArgs]);
+  }
 }
 
 function sendJson(res, status, obj) {
@@ -162,6 +227,47 @@ function serveFileWithRange(req, res, filePath, mimeType) {
   }
 }
 
+const streamLocks = new Map();
+
+const jamRooms = new Map();
+
+function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
+  const outPath = path.join(MEDIA_DIR, `stream_${cacheKey}.m4a`);
+  if (fs.existsSync(outPath) && fs.statSync(outPath).size > 10000) {
+    return Promise.resolve(outPath);
+  }
+  if (streamLocks.has(cacheKey)) return streamLocks.get(cacheKey);
+  const p = (async () => {
+    try {
+      await runYtDlp([
+        '-f', 'bestaudio[ext=m4a]/bestaudio',
+        '--no-playlist',
+        '--no-warnings',
+        '-o', outPath,
+        targetUrl
+      ]);
+      return outPath;
+    } catch (ytErr) {
+      if (fallbackQ) {
+        await runYtDlp([
+          '-f', 'bestaudio',
+          '--extract-audio',
+          '--audio-format', 'm4a',
+          '--no-warnings',
+          '-o', outPath,
+          `scsearch1:${fallbackQ}`
+        ]);
+        return outPath;
+      }
+      throw ytErr;
+    } finally {
+      streamLocks.delete(cacheKey);
+    }
+  })();
+  streamLocks.set(cacheKey, p);
+  return p;
+}
+
 const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://localhost:${PORT}`);
   const pathname = urlObj.pathname;
@@ -181,12 +287,258 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { ok: true, cloud: Boolean(process.env.PORT) });
   }
 
+  // 0b) Pre-cargar siguiente canción para que suene sin demora
+  if (pathname === '/api/prefetch' && req.method === 'POST') {
+    const body = await readBody(req);
+    const id = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    const fallbackQ = cleanQueryText(body.q || '');
+    if (id) {
+      const ytTarget = id === 'sp' && fallbackQ ? `ytsearch1:${fallbackQ}` : `https://www.youtube.com/watch?v=${id}`;
+      const cacheKey = id === 'sp' ? crypto.createHash('md5').update(fallbackQ || id).digest('hex').slice(0, 12) : id;
+      ensureStreamCached(cacheKey, ytTarget, fallbackQ).catch(() => {});
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // 0b-bis) Social: Amigos / Contactos
+  const loadFriends = (uid) => loadJsonFile(path.join(ROOT, `friends_${uid}.json`), []);
+  const saveFriends = (uid, list) => saveJsonFile(path.join(ROOT, `friends_${uid}.json`), [...new Set(list)]);
+
+  if (pathname === '/api/social/friends' && req.method === 'GET') {
+    const users = loadJsonFile(USERS_FILE, []);
+    const me = users.find((u) => u.id === reqUser);
+    const friendIds = loadFriends(reqUser).filter((id) => id !== reqUser);
+    const friends = friendIds
+      .map((id) => users.find((u) => u.id === id))
+      .filter(Boolean)
+      .map((u) => ({ id: u.id, username: u.username, displayName: u.displayName, color: u.color }));
+    return sendJson(res, 200, {
+      myId: reqUser,
+      myUsername: me ? me.username : reqUser,
+      myDisplayName: me ? me.displayName : reqUser,
+      friends
+    });
+  }
+
+  if (pathname === '/api/social/friends' && req.method === 'POST') {
+    const body = await readBody(req);
+    const q = String(body.query || '').trim().toLowerCase();
+    if (!q) return sendJson(res, 400, { error: 'Escribe el correo o nombre de usuario de tu amigo.' });
+    const users = loadJsonFile(USERS_FILE, []);
+    const target = users.find((u) =>
+      u.id !== reqUser && (
+        String(u.username || '').toLowerCase() === q ||
+        String(u.id || '').toLowerCase() === q ||
+        String(u.displayName || '').toLowerCase() === q
+      )
+    ) || users.find((u) =>
+      u.id !== reqUser && (
+        String(u.username || '').toLowerCase().includes(q) ||
+        String(u.displayName || '').toLowerCase().includes(q)
+      )
+    );
+    if (!target) {
+      return sendJson(res, 404, {
+        error: 'No encontramos esa cuenta todavía. Pídele que inicie sesión una vez en AURA con Google o usuario y vuelve a intentar.'
+      });
+    }
+    const myFriends = loadFriends(reqUser);
+    if (!myFriends.includes(target.id)) myFriends.push(target.id);
+    saveFriends(reqUser, myFriends);
+    const theirFriends = loadFriends(target.id);
+    if (!theirFriends.includes(reqUser)) theirFriends.push(reqUser);
+    saveFriends(target.id, theirFriends);
+    const friend = { id: target.id, username: target.username, displayName: target.displayName, color: target.color };
+    return sendJson(res, 200, { ok: true, friend });
+  }
+
+  if (pathname === '/api/social/friends/remove' && req.method === 'POST') {
+    const body = await readBody(req);
+    const friendId = String(body.friendId || '').trim();
+    const myFriends = loadFriends(reqUser).filter((id) => id !== friendId);
+    saveFriends(reqUser, myFriends);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // 0c) Social: Enviar música, Blend, Playlists Colaborativas y Jam en vivo
+  if (pathname === '/api/social/inbox' && req.method === 'GET') {
+    const inboxFile = path.join(ROOT, `inbox_${reqUser}.json`);
+    return sendJson(res, 200, { items: loadJsonFile(inboxFile, []) });
+  }
+
+  if (pathname === '/api/social/send' && req.method === 'POST') {
+    const body = await readBody(req);
+    const toUser = String(body.toUser || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    if (!toUser || !body.track) return sendJson(res, 400, { error: 'Falta destinatario o canción.' });
+    const inboxFile = path.join(ROOT, `inbox_${toUser}.json`);
+    const items = loadJsonFile(inboxFile, []);
+    const senderName = authUser ? authUser.displayName : reqUser;
+    items.unshift({ ...body.track, sentBy: senderName, sentAt: new Date().toISOString() });
+    saveJsonFile(inboxFile, items.slice(0, 50));
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (pathname === '/api/social/blend' && req.method === 'POST') {
+    const body = await readBody(req);
+    const withUser = String(body.withUser || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    if (!withUser) return sendJson(res, 400, { error: 'Elige con quién hacer el Blend.' });
+    const myLib = loadLibrary(reqUser);
+    const otherLib = loadLibrary(withUser);
+    const mixed = [];
+    const maxLen = Math.max(myLib.tracks.length, otherLib.tracks.length, 1);
+    for (let i = 0; i < Math.min(maxLen, 20); i++) {
+      if (myLib.tracks[i]) mixed.push(myLib.tracks[i]);
+      if (otherLib.tracks[i]) mixed.push(otherLib.tracks[i]);
+    }
+    const users = loadJsonFile(USERS_FILE, []);
+    const myName = (users.find((u) => u.id === reqUser)?.displayName) || reqUser;
+    const otherName = (users.find((u) => u.id === withUser)?.displayName) || withUser;
+    const plName = `Blend: ${myName} + ${otherName}`;
+    const plId = 'blend_' + Date.now();
+    for (const [targetId, targetLib] of [[reqUser, myLib], [withUser, otherLib]]) {
+      const ids = [];
+      for (const t of mixed) {
+        if (!targetLib.tracks.some((x) => x.trackId === t.trackId)) targetLib.tracks.unshift(t);
+        if (!ids.includes(t.trackId)) ids.push(t.trackId);
+      }
+      targetLib.playlists.unshift({ id: plId, name: plName, trackIds: ids, collabWith: [reqUser, withUser] });
+      saveLibrary(targetLib, targetId);
+    }
+    return sendJson(res, 200, { ok: true, playlistName: plName, count: mixed.length, library: myLib });
+  }
+
+  if (pathname === '/api/social/collab' && req.method === 'POST') {
+    const body = await readBody(req);
+    const withUser = String(body.withUser || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    const playlistId = String(body.playlistId || '');
+    if (!withUser || !playlistId) return sendJson(res, 400, { error: 'Falta playlist o usuario.' });
+    const myLib = loadLibrary(reqUser);
+    const otherLib = loadLibrary(withUser);
+    const pl = myLib.playlists.find((p) => p.id === playlistId);
+    if (!pl) return sendJson(res, 404, { error: 'Playlist no encontrada.' });
+    pl.collabWith = [...new Set([...(pl.collabWith || []), reqUser, withUser])];
+    saveLibrary(myLib, reqUser);
+    const tracksToCopy = pl.trackIds.map((id) => myLib.tracks.find((t) => t.trackId === id)).filter(Boolean);
+    for (const t of tracksToCopy) {
+      if (!otherLib.tracks.some((x) => x.trackId === t.trackId)) otherLib.tracks.unshift(t);
+    }
+    if (!otherLib.playlists.some((p) => p.id === pl.id)) {
+      otherLib.playlists.unshift({ ...pl, name: `${pl.name} (Colaborativa)` });
+      saveLibrary(otherLib, withUser);
+    }
+    return sendJson(res, 200, { ok: true, library: myLib });
+  }
+
+  if (pathname === '/api/social/jam' && req.method === 'GET') {
+    const room = String(urlObj.searchParams.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return sendJson(res, 200, { room, state: jamRooms.get(room) || null });
+  }
+
+  if (pathname === '/api/social/jam' && req.method === 'POST') {
+    const body = await readBody(req);
+    const room = String(body.room || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!room) return sendJson(res, 400, { error: 'Falta código de sala.' });
+    const hostName = authUser ? authUser.displayName : reqUser;
+    const jamState = {
+      room,
+      host: hostName,
+      track: body.track || null,
+      playing: !!body.playing,
+      position: Number(body.position || 0),
+      updatedAt: Date.now()
+    };
+    jamRooms.set(room, jamState);
+    return sendJson(res, 200, { ok: true, state: jamState });
+  }
+
+  if (pathname === '/privacy') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end('<!DOCTYPE html><html lang="es"><body style="font-family:sans-serif;background:#0A0809;color:#F7F3EE;padding:40px;max-width:640px;margin:auto;"><h2>Política de Privacidad · AURA Music</h2><p>AURA Music únicamente utiliza tu nombre y correo de Google para crear y separar tu perfil de música y listas de reproducción personales. No compartimos ni vendemos datos a terceros.</p></body></html>');
+  }
+
   // 0) Auth & Perfiles estilo Spotify
   if (pathname === '/api/auth/profiles' && req.method === 'GET') {
     const users = loadJsonFile(USERS_FILE, []);
     return sendJson(res, 200, {
       profiles: users.map((u) => ({ id: u.id, username: u.username, displayName: u.displayName, color: u.color }))
     });
+  }
+
+  if (pathname === '/api/auth/config' && req.method === 'GET') {
+    const cfg = loadJsonFile(AUTH_CFG_FILE, {});
+    return sendJson(res, 200, { googleClientId: process.env.GOOGLE_CLIENT_ID || cfg.googleClientId || '' });
+  }
+
+  if (pathname === '/api/auth/config' && req.method === 'POST') {
+    const body = await readBody(req);
+    const clientId = String(body.googleClientId || '').trim();
+    saveJsonFile(AUTH_CFG_FILE, { googleClientId: clientId });
+    return sendJson(res, 200, { ok: true, googleClientId: clientId });
+  }
+
+  if (pathname === '/api/auth/google' && req.method === 'POST') {
+    const body = await readBody(req);
+    const credential = String(body.credential || '').trim();
+    const cfg = loadJsonFile(AUTH_CFG_FILE, {});
+    const expectedAud = process.env.GOOGLE_CLIENT_ID || cfg.googleClientId || '';
+    if (!credential || !expectedAud) {
+      return sendJson(res, 400, { error: 'Falta Google Client ID en ⚙️ Ajustes.' });
+    }
+    try {
+      const info = await fetchHttpsJson(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+      if (!info || info.aud !== expectedAud || !info.sub) {
+        return sendJson(res, 401, { error: 'Token de Google inválido.' });
+      }
+      const userId = 'g_' + String(info.sub).replace(/[^a-zA-Z0-9_-]/g, '');
+      const users = loadJsonFile(USERS_FILE, []);
+      let found = users.find((u) => u.id === userId);
+      if (!found) {
+        const colors = ['#D4AF6A', '#A83B4A', '#34D399', '#8B5CF6', '#EC4899'];
+        found = {
+          id: userId,
+          username: String(info.email || userId).toLowerCase(),
+          displayName: info.name || info.email || 'Usuario Google',
+          salt: 'google-oauth',
+          passwordHash: '',
+          color: colors[users.length % colors.length],
+          createdAt: new Date().toISOString()
+        };
+        users.push(found);
+        saveJsonFile(USERS_FILE, users);
+      }
+      const token = crypto.randomBytes(24).toString('hex');
+      const sessions = loadJsonFile(SESSIONS_FILE, {});
+      sessions[token] = found.id;
+      saveJsonFile(SESSIONS_FILE, sessions);
+      return sendJson(res, 200, {
+        ok: true,
+        token,
+        user: { id: found.id, username: found.username, displayName: found.displayName, color: found.color },
+        library: loadLibrary(found.id)
+      });
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message });
+    }
+  }
+
+  if (pathname === '/api/auth/update-name' && req.method === 'POST') {
+    if (!authUser) return sendJson(res, 401, { error: 'Inicia sesión primero.' });
+    const body = await readBody(req);
+    const displayName = String(body.displayName || '').trim();
+    if (!displayName) return sendJson(res, 400, { error: 'Escribe un nombre válido.' });
+    const users = loadJsonFile(USERS_FILE, []);
+    const taken = users.some((x) => x.id !== authUser.id && (
+      String(x.displayName || '').toLowerCase() === displayName.toLowerCase() ||
+      String(x.username || '').toLowerCase() === displayName.toLowerCase()
+    ));
+    if (taken) return sendJson(res, 400, { error: 'Ese nombre de usuario ya está en uso. Elige otro.' });
+    const u = users.find((x) => x.id === authUser.id);
+    if (u) {
+      u.displayName = displayName;
+      saveJsonFile(USERS_FILE, users);
+      return sendJson(res, 200, { ok: true, user: { id: u.id, username: u.username, displayName: u.displayName, color: u.color } });
+    }
+    return sendJson(res, 404, { error: 'Usuario no encontrado.' });
   }
 
   if (pathname === '/api/auth/me' && req.method === 'GET') {
@@ -206,8 +558,12 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 400, { error: 'Usuario válido y contraseña de al menos 3 caracteres.' });
     }
     const users = loadJsonFile(USERS_FILE, []);
-    if (users.some((u) => u.username === username || u.id === username)) {
-      return sendJson(res, 400, { error: 'Ese usuario ya existe. Inicia sesión.' });
+    if (users.some((u) =>
+      u.username === username ||
+      u.id === username ||
+      String(u.displayName || '').toLowerCase() === displayName.toLowerCase()
+    )) {
+      return sendJson(res, 400, { error: 'Ese nombre de usuario ya está en uso. Elige otro.' });
     }
     const salt = crypto.randomBytes(16).toString('hex');
     const colors = ['#D4AF6A', '#A83B4A', '#34D399', '#8B5CF6', '#EC4899'];
@@ -308,53 +664,92 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { ok: true, message: 'cookies.txt guardado correctamente. YouTube desbloqueado.' });
   }
 
-  // 1d-b) Migrar Playlist o Álbum público de Spotify (1 clic, sin API key)
-  if (pathname === '/api/import-spotify' && req.method === 'POST') {
+  // 1d-b) Migrar Playlist o Álbum público de Spotify, Deezer o YouTube (1 clic)
+  if ((pathname === '/api/import-spotify' || pathname === '/api/import-playlist') && req.method === 'POST') {
     const body = await readBody(req);
     const rawUrl = String(body.url || '').trim();
-    const match = /open\.spotify\.com\/(?:intl-[a-z-]+\/)?(playlist|album)\/([a-zA-Z0-9]+)/i.exec(rawUrl);
-    if (!match) {
-      return sendJson(res, 400, { error: 'Pega un enlace válido de playlist o álbum de Spotify.' });
+    const spMatch = /open\.spotify\.com\/(?:intl-[a-z-]+\/)?(playlist|album)\/([a-zA-Z0-9]+)/i.exec(rawUrl);
+    const dzMatch = /deezer\.com\/(?:[a-z-]+\/)?(playlist|album)\/(\d+)/i.exec(rawUrl);
+    const ytMatch = /(?:youtube\.com|youtu\.be)\/.*[?&]list=([a-zA-Z0-9_-]+)/i.exec(rawUrl);
+    if (!spMatch && !dzMatch && !ytMatch) {
+      return sendJson(res, 400, { error: 'Pega un enlace válido de Spotify, Deezer o YouTube.' });
     }
-    const [, spType, spId] = match;
     try {
-      const html = await new Promise((resolve, reject) => {
-        https.get(`https://open.spotify.com/embed/${spType}/${spId}`, {
-          headers: { 'User-Agent': 'Mozilla/5.0' }
-        }, (r) => {
-          let d = '';
-          r.on('data', (c) => d += c);
-          r.on('end', () => resolve(d));
-        }).on('error', reject);
-      });
-      const idx = html.indexOf('__NEXT_DATA__');
-      if (idx < 0) throw new Error('No se pudo leer la playlist. Asegúrate de que sea pública en Spotify.');
-      const s = html.indexOf('>', idx) + 1;
-      const e = html.indexOf('</script>', s);
-      const json = JSON.parse(html.slice(s, e));
-      const entity = json.props?.pageProps?.state?.data?.entity;
-      if (!entity || !Array.isArray(entity.trackList)) {
-        throw new Error('La playlist está vacía o es privada.');
+      let plTitle = 'Playlist Migrada';
+      let importedItems = [];
+
+      if (dzMatch) {
+        const [, dzType, dzId] = dzMatch;
+        const dz = await fetchHttpsJson(`https://api.deezer.com/${dzType}/${dzId}`);
+        if (!dz || !dz.tracks || !Array.isArray(dz.tracks.data)) throw new Error('No se pudo leer esa playlist de Deezer.');
+        plTitle = dz.title || 'Playlist Deezer';
+        importedItems = dz.tracks.data.map((t) => ({
+          id: 'sp',
+          title: t.title || 'Sin título',
+          artist: (t.artist && t.artist.name) || 'Deezer',
+          thumbnail: (t.album && (t.album.cover_medium || t.album.cover)) || '',
+        }));
+      } else if (ytMatch) {
+        const out = await runYtDlp(['--dump-json', '--flat-playlist', '--no-warnings', rawUrl]);
+        const rows = out.trim().split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (_) { return null; } }).filter(Boolean);
+        plTitle = (rows[0] && rows[0].playlist_title) || 'Playlist YouTube';
+        importedItems = rows.map((j) => ({
+          id: j.id || 'sp',
+          title: j.title || 'Sin título',
+          artist: j.uploader || j.channel || 'YouTube',
+          thumbnail: `https://i.ytimg.com/vi/${j.id}/hqdefault.jpg`,
+          mediaUrl: `/api/stream?id=${encodeURIComponent(j.id)}&q=${encodeURIComponent((j.title || '') + ' ' + (j.uploader || ''))}`
+        }));
+      } else {
+        const [, spType, spId] = spMatch;
+        const html = await new Promise((resolve, reject) => {
+          https.get(`https://open.spotify.com/embed/${spType}/${spId}`, {
+            headers: { 'User-Agent': 'Mozilla/5.0' }
+          }, (r) => {
+            let d = '';
+            r.on('data', (c) => d += c);
+            r.on('end', () => resolve(d));
+          }).on('error', reject);
+        });
+        const idx = html.indexOf('__NEXT_DATA__');
+        if (idx < 0) throw new Error('No se pudo leer la playlist. Asegúrate de que sea pública en Spotify.');
+        const s = html.indexOf('>', idx) + 1;
+        const e = html.indexOf('</script>', s);
+        const json = JSON.parse(html.slice(s, e));
+        const entity = json.props?.pageProps?.state?.data?.entity;
+        if (!entity || !Array.isArray(entity.trackList)) {
+          throw new Error('La playlist está vacía o es privada.');
+        }
+        plTitle = entity.name || 'Playlist Spotify';
+        importedItems = entity.trackList.map((item) => ({
+          id: 'sp',
+          uid: item.uid,
+          title: item.title || 'Sin título',
+          artist: item.subtitle || 'Artista',
+          thumbnail: ''
+        }));
       }
 
       const lib = loadLibrary(reqUser);
-      const plId = 'sp_pl_' + Date.now();
-      const pl = { id: plId, name: `${entity.name || 'Playlist Spotify'}`, trackIds: [] };
+      const plId = 'imp_pl_' + Date.now();
+      const pl = { id: plId, name: plTitle, trackIds: [] };
 
-      for (const item of entity.trackList) {
-        const title = item.title || 'Sin título';
-        const artist = item.subtitle || 'Artista';
-        const trackId = 'sp_' + (item.uid || Buffer.from(title + artist).toString('hex').slice(0, 12));
+      for (const item of importedItems) {
+        const title = item.title;
+        const artist = item.artist;
+        const trackId = item.id !== 'sp'
+          ? ('yt_' + item.id)
+          : ('sp_' + (item.uid || crypto.createHash('md5').update(title + artist).digest('hex').slice(0, 12)));
         if (!lib.tracks.some((t) => t.trackId === trackId)) {
           lib.tracks.push({
             trackId,
-            id: 'sp',
+            id: item.id,
             mode: 'audio',
             title,
             artist,
-            thumbnail: '',
+            thumbnail: item.thumbnail || '',
             sizeMB: 'Stream',
-            mediaUrl: `/api/stream?id=sp&q=${encodeURIComponent(title + ' ' + artist)}`,
+            mediaUrl: item.mediaUrl || `/api/stream?id=sp&q=${encodeURIComponent(title + ' ' + artist)}`,
             isStream: true,
             addedAt: new Date().toISOString()
           });
@@ -370,66 +765,153 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // 1e) Stream directo sin descargar (YouTube -> fallback automático SoundCloud si falta cookies.txt)
+  // 1d-c) Importar Likes de Spotify desde texto pegado, enlaces o CSV (Exportify)
+  if ((pathname === '/api/import-spotify-csv' || pathname === '/api/import-spotify-likes') && req.method === 'POST') {
+    const body = await readBody(req);
+    const csvText = String(body.csvText || '');
+    const rawText = String(body.text || '');
+    const targetPlId = String(body.targetPlaylistId || '').trim();
+    const itemsToAdd = [];
+
+    if (csvText.trim()) {
+      const parseCsvRow = (line) => {
+        const out = [];
+        let cur = '';
+        let inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+            else inQ = !inQ;
+          } else if (ch === ',' && !inQ) {
+            out.push(cur.trim());
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+        out.push(cur.trim());
+        return out;
+      };
+      const lines = csvText.split(/\r?\n/).filter((l) => l.trim());
+      if (lines.length < 2) return sendJson(res, 400, { error: 'Archivo CSV vacío.' });
+      const headers = parseCsvRow(lines[0]).map((h) => h.toLowerCase());
+      const idxTitle = headers.findIndex((h) => h.includes('track name') || h === 'name' || h === 'title' || h.includes('canción'));
+      const idxArtist = headers.findIndex((h) => h.includes('artist') || h.includes('artista'));
+      if (idxTitle < 0) return sendJson(res, 400, { error: 'No se encontró columna Track Name en el CSV.' });
+      for (let i = 1; i < lines.length; i++) {
+        const cols = parseCsvRow(lines[i]);
+        const title = String(cols[idxTitle] || '').trim();
+        const artist = idxArtist >= 0 ? String(cols[idxArtist] || '').trim() : 'Spotify';
+        if (title) itemsToAdd.push({ title, artist: artist || 'Spotify' });
+      }
+    } else if (rawText.trim()) {
+      const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const spTrackIds = [];
+      const plainLines = [];
+      for (const line of lines) {
+        const m = /open\.spotify\.com\/(?:intl-[a-z-]+\/)?track\/([a-zA-Z0-9]+)/i.exec(line);
+        if (m) spTrackIds.push(m[1]);
+        else plainLines.push(line);
+      }
+      // Resolver enlaces de canciones de Spotify en lotes paralelos de 8
+      for (let i = 0; i < spTrackIds.length; i += 8) {
+        const batch = spTrackIds.slice(i, i + 8);
+        const resolved = await Promise.all(batch.map(async (tid) => {
+          try {
+            const html = await new Promise((resolve, reject) => {
+              https.get(`https://open.spotify.com/embed/track/${tid}`, { headers: { 'User-Agent': 'Mozilla/5.0' } }, (r) => {
+                let d = ''; r.on('data', (c) => d += c); r.on('end', () => resolve(d));
+              }).on('error', reject);
+            });
+            const idx = html.indexOf('__NEXT_DATA__');
+            if (idx >= 0) {
+              const s = html.indexOf('>', idx) + 1;
+              const e = html.indexOf('</script>', s);
+              const json = JSON.parse(html.slice(s, e));
+              const entity = json.props?.pageProps?.state?.data?.entity;
+              if (entity?.name) {
+                const artist = (entity.artists || []).map((a) => a.name).filter(Boolean).join(', ') || entity.subtitle || 'Spotify';
+                return { title: entity.name, artist };
+              }
+            }
+          } catch (_) {}
+          return null;
+        }));
+        for (const r of resolved) if (r) itemsToAdd.push(r);
+      }
+      for (const line of plainLines) {
+        if (/^https?:\/\//i.test(line)) continue;
+        const parts = line.split(/\s+[-–—]\s+/);
+        if (parts.length >= 2) itemsToAdd.push({ title: parts[0].trim(), artist: parts.slice(1).join(' - ').trim() });
+        else itemsToAdd.push({ title: line, artist: 'Spotify' });
+      }
+    }
+
+    if (!itemsToAdd.length) {
+      return sendJson(res, 400, { error: 'No se detectaron canciones válidas. Pega enlaces o nombres de canciones, o sube tu CSV.' });
+    }
+
+    const lib = loadLibrary(reqUser);
+    let pl = targetPlId ? lib.playlists.find((p) => p.id === targetPlId) : null;
+    if (!pl) {
+      pl = { id: 'sp_likes_' + Date.now(), name: String(body.playlistName || 'Me Gusta (Spotify)'), trackIds: [] };
+      lib.playlists.unshift(pl);
+    }
+
+    for (const item of itemsToAdd) {
+      const trackId = 'sp_' + crypto.createHash('md5').update(item.title + item.artist).digest('hex').slice(0, 12);
+      if (!lib.tracks.some((t) => t.trackId === trackId)) {
+        lib.tracks.push({
+          trackId, id: 'sp', mode: 'audio', title: item.title, artist: item.artist, thumbnail: '',
+          sizeMB: 'Stream', mediaUrl: `/api/stream?id=sp&q=${encodeURIComponent(item.title + ' ' + item.artist)}`,
+          isStream: true, addedAt: new Date().toISOString()
+        });
+      }
+      if (!pl.trackIds.includes(trackId)) pl.trackIds.push(trackId);
+    }
+    saveLibrary(lib, reqUser);
+    return sendJson(res, 200, { ok: true, playlistName: pl.name, count: itemsToAdd.length, library: lib });
+  }
+
+  // 1e) Stream directo compatible 100% con iPhone Safari (Range 206 sin 403)
   if (pathname === '/api/stream' && req.method === 'GET') {
     const id = String(urlObj.searchParams.get('id') || '').replace(/[^a-zA-Z0-9_-]/g, '');
     const fallbackQ = cleanQueryText(urlObj.searchParams.get('q') || '');
     if (!id) return sendJson(res, 400, { error: 'ID inválido' });
     try {
-      let directUrl = '';
       const ytTarget = id === 'sp' && fallbackQ ? `ytsearch1:${fallbackQ}` : `https://www.youtube.com/watch?v=${id}`;
-      try {
-        directUrl = (await runYtDlp([
-          '-f', 'bestaudio[ext=m4a]/bestaudio',
-          '-g',
-          '--no-warnings',
-          ytTarget
-        ])).trim().split(/\r?\n/)[0];
-      } catch (ytErr) {
-        if (fallbackQ) {
-          directUrl = (await runYtDlp([
-            '-f', 'bestaudio',
-            '-g',
-            '--no-warnings',
-            `scsearch1:${fallbackQ}`
-          ])).trim().split(/\r?\n/)[0];
-        } else {
-          throw ytErr;
-        }
-      }
-      if (!directUrl) throw new Error('No se obtuvo stream');
-      const headers = {};
-      if (req.headers.range) headers['Range'] = req.headers.range;
-      return https.get(directUrl, { headers }, (upstream) => {
-        res.writeHead(upstream.statusCode || 200, {
-          'Content-Type': upstream.headers['content-type'] || 'audio/mp4',
-          'Accept-Ranges': 'bytes',
-          ...(upstream.headers['content-length'] ? { 'Content-Length': upstream.headers['content-length'] } : {}),
-          ...(upstream.headers['content-range'] ? { 'Content-Range': upstream.headers['content-range'] } : {}),
-        });
-        upstream.pipe(res);
-      }).on('error', (e) => sendJson(res, 500, { error: e.message }));
+      const cacheKey = id === 'sp' ? crypto.createHash('md5').update(fallbackQ || id).digest('hex').slice(0, 12) : id;
+      const filePath = await ensureStreamCached(cacheKey, ytTarget, fallbackQ);
+      return serveFileWithRange(req, res, filePath, 'audio/mp4');
     } catch (err) {
       const msg = /not a bot|cookies/i.test(err.message)
-        ? 'YouTube pidió verificación de sesión: agrega cookies.txt en la carpeta mi-spotify-app.'
+        ? 'YouTube pidió verificación de sesión: agrega cookies.txt en ⚙️ Ajustes.'
         : err.message;
       console.error('[Stream error]', msg);
       return sendJson(res, 500, { error: msg });
     }
   }
 
-  // 2) Buscar en YouTube / YouTube Music (0 anuncios)
+  // 2) Buscar en YouTube / YouTube Music con paginación infinita (offset + limit)
   if (pathname === '/api/search' && req.method === 'GET') {
     const q = (urlObj.searchParams.get('q') || '').trim();
+    const offset = Math.max(0, Number(urlObj.searchParams.get('offset') || 0));
+    const limit = Math.min(30, Math.max(10, Number(urlObj.searchParams.get('limit') || 20)));
     if (!q) return sendJson(res, 400, { error: 'Falta búsqueda' });
-    const target = /^https?:\/\//i.test(q) ? q : `ytsearch10:${q}`;
+    const isUrl = /^https?:\/\//i.test(q);
+    const target = isUrl ? q : `ytsearch100:${q}`;
     try {
-      const out = await runYtDlp([
+      const args = [
         '--dump-json',
         '--flat-playlist',
         '--no-warnings',
-        target,
-      ]);
+      ];
+      if (!isUrl) {
+        args.push('--playlist-start', String(offset + 1), '--playlist-end', String(offset + limit));
+      }
+      args.push(target);
+      const out = await runYtDlp(args);
       const items = out
         .trim()
         .split(/\r?\n/)
@@ -459,11 +941,48 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // 2b) Radio de Canción (Mix oficial de YouTube RD<id> estilo Spotify Radio)
+  if (pathname === '/api/radio' && req.method === 'GET') {
+    let id = String(urlObj.searchParams.get('id') || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    const q = cleanQueryText(urlObj.searchParams.get('q') || '');
+    try {
+      if ((!id || id === 'sp') && q) {
+        const firstJson = (await runYtDlp([
+          '--dump-json', '--flat-playlist', '--no-warnings', `ytsearch1:${q}`
+        ])).trim().split(/\r?\n/)[0];
+        if (firstJson) id = JSON.parse(firstJson).id || '';
+      }
+      if (!id) return sendJson(res, 400, { error: 'No se pudo iniciar la radio.' });
+      const out = await runYtDlp([
+        '--dump-json', '--flat-playlist', '--playlist-end', '25', '--no-warnings',
+        `https://www.youtube.com/watch?v=${id}&list=RD${id}`
+      ]);
+      const items = out.trim().split(/\r?\n/).filter(Boolean).map((line) => {
+        try {
+          const j = JSON.parse(line);
+          const vid = j.id || '';
+          return {
+            id: vid,
+            title: j.title || 'Sin título',
+            artist: j.uploader || j.channel || 'YouTube',
+            duration: j.duration || 0,
+            thumbnail: (j.thumbnails && j.thumbnails.length) ? j.thumbnails[j.thumbnails.length - 1].url : `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+            url: j.webpage_url || `https://www.youtube.com/watch?v=${vid}`,
+          };
+        } catch (_) { return null; }
+      }).filter(Boolean);
+      return sendJson(res, 200, { items });
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message });
+    }
+  }
+
   // 3) Descargar ultra-ligero (audio .m4a 72kbps ~1.8MB o video .mp4 480p)
   if (pathname === '/api/download' && req.method === 'POST') {
     const body = await readBody(req);
     const id = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
     const mode = body.mode === 'video' ? 'video' : 'audio';
+    const quality = body.quality === 'eco' ? 'eco' : 'hi';
     const title = String(body.title || id);
     const artist = String(body.artist || 'YouTube');
     const thumbnail = String(body.thumbnail || '');
@@ -472,16 +991,17 @@ const server = http.createServer(async (req, res) => {
     if (!id) return sendJson(res, 400, { error: 'ID inválido' });
 
     const ext = mode === 'video' ? 'mp4' : 'm4a';
-    const fileName = `${id}_${mode}.${ext}`;
+    const fileName = mode === 'audio' && quality === 'eco' ? `${id}_eco.m4a` : `${id}_${mode}.${ext}`;
     const outPath = path.join(MEDIA_DIR, fileName);
 
     try {
       if (!fs.existsSync(outPath)) {
         if (mode === 'audio') {
+          const bitrate = quality === 'eco' ? '64k' : '256k';
           await runYtDlp([
-            '-f', 'bestaudio[ext=m4a]/bestaudio',
+            '-f', 'bestaudio/best',
             '-x', '--audio-format', 'm4a',
-            '--postprocessor-args', 'ffmpeg:-b:a 72k -ac 2',
+            '--postprocessor-args', `ffmpeg:-b:a ${bitrate} -ar 44100 -ac 2`,
             '-o', outPath,
             '--no-playlist', '--no-warnings',
             videoUrl,
@@ -535,12 +1055,38 @@ const server = http.createServer(async (req, res) => {
     const lib = loadLibrary(reqUser);
     if (body.action === 'create' && body.name) {
       const pl = { id: 'pl_' + Date.now(), name: String(body.name).trim(), trackIds: [] };
-      lib.playlists.push(pl);
+      if (body.track && body.track.trackId) {
+        if (!lib.tracks.some((t) => t.trackId === body.track.trackId)) lib.tracks.unshift(body.track);
+        pl.trackIds.push(body.track.trackId);
+      }
+      lib.playlists.unshift(pl);
       saveLibrary(lib, reqUser);
     } else if (body.action === 'addTrack' && body.playlistId && body.trackId) {
+      if (body.track && body.track.trackId && !lib.tracks.some((t) => t.trackId === body.track.trackId)) {
+        lib.tracks.unshift(body.track);
+      }
       const pl = lib.playlists.find((p) => p.id === body.playlistId);
       if (pl && !pl.trackIds.includes(body.trackId)) {
         pl.trackIds.push(body.trackId);
+        saveLibrary(lib, reqUser);
+      }
+    } else if (body.action === 'toggleFavorite' && body.trackId) {
+      if (body.track && body.track.trackId && !lib.tracks.some((t) => t.trackId === body.track.trackId)) {
+        lib.tracks.unshift(body.track);
+      }
+      let fav = lib.playlists.find((p) => p.id === 'fav') || lib.playlists[0];
+      if (!fav) {
+        fav = { id: 'fav', name: 'Favoritas', trackIds: [] };
+        lib.playlists.unshift(fav);
+      }
+      const i = fav.trackIds.indexOf(body.trackId);
+      if (i >= 0) fav.trackIds.splice(i, 1);
+      else fav.trackIds.unshift(body.trackId);
+      saveLibrary(lib, reqUser);
+    } else if (body.action === 'removeTrack' && body.playlistId && body.trackId) {
+      const pl = lib.playlists.find((p) => p.id === body.playlistId);
+      if (pl) {
+        pl.trackIds = pl.trackIds.filter((id) => id !== body.trackId);
         saveLibrary(lib, reqUser);
       }
     }
@@ -584,6 +1130,7 @@ const server = http.createServer(async (req, res) => {
       '.webmanifest': 'application/manifest+json; charset=utf-8',
       '.json': 'application/json; charset=utf-8',
       '.css': 'text/css; charset=utf-8',
+      '.png': 'image/png',
     };
     const ext = path.extname(staticPath);
     res.writeHead(200, { 'Content-Type': mimeMap[ext] || 'application/octet-stream' });

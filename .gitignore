@@ -3,5 +3,9 @@ cookies.txt
 users.json
 sessions.json
 library*.json
+friends_*.json
+inbox_*.json
+auth_config.json
+*.log
 *.bat
 node_modules/

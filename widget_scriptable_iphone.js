@@ -1,6 +1,6 @@
 // Copia y pega este código en la app gratuita "Scriptable" de tu iPhone
 // Cambia BASE_URL por tu enlace de la nube (ej. https://tu-app.onrender.com) o tu IP local
-const BASE_URL = "http://127.0.0.1:8899";
+const BASE_URL = "https://aura-music.tail764cd6.ts.net";
 
 async function createWidget() {
   const w = new ListWidget();
