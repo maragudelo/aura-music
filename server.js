@@ -283,6 +283,18 @@ function fetchHttpsJson(url, timeoutMs = 5000) {
   });
 }
 
+async function fetchOfficialCover(title, artist) {
+  const q = cleanQueryText(`${title || ''} ${artist || ''}`);
+  if (!q) return '';
+  try {
+    const data = await fetchHttpsJson(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=1`, 1500);
+    const art = data && Array.isArray(data.results) && data.results[0] && data.results[0].artworkUrl100;
+    return art ? String(art).replace('100x100bb', '600x600bb') : '';
+  } catch (_) {
+    return '';
+  }
+}
+
 function cleanQueryText(str) {
   return String(str || '')
     .replace(/\((official|video|audio|lyrics|lyric|visualizer|hd|4k|en vivo|live).*?\)/gi, '')
@@ -413,7 +425,7 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
         '--no-warnings',
         '-o', outPath,
         targetUrl
-      ], 6000);
+      ], 25000);
       const hit1 = findCachedStreamFile(cacheKey);
       if (hit1) return hit1;
     } catch (e1) { console.error('[Capa1]', e1.message); }
@@ -429,7 +441,7 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
       cleanPartial();
     }
 
-    // Capa 3: Versión alternativa en YouTube (audio/lyric)
+    // Capa 3: Versión alternativa en YouTube / YouTube Music (audio oficial)
     const cleanQ = [...new Set(String(fallbackQ || '').split(/\s+/).filter(Boolean))].join(' ');
     if (cleanQ) {
       try {
@@ -441,30 +453,14 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
           '--ignore-errors',
           '--no-warnings',
           '-o', outPath,
-          `ytsearch3:${cleanQ} audio`
-        ], 6000);
+          `ytsearch3:${cleanQ} official audio`
+        ], 20000);
         const hit3 = findCachedStreamFile(cacheKey);
         if (hit3) return hit3;
       } catch (e3) { console.error('[Capa3]', e3.message); }
       cleanPartial();
-
-      // Capa 4: Respaldo probado en la nube (--extract-audio m4a)
-      try {
-        await spawnYtDlpRaw([
-          '-f', 'bestaudio',
-          '--extract-audio',
-          '--audio-format', 'm4a',
-          '--max-downloads', '1',
-          '--ignore-errors',
-          '--no-warnings',
-          '-o', outPath,
-          `scsearch5:${cleanQ}`
-        ], 45000);
-      } catch (e4) { console.error('[Capa4]', e4.message); }
-      const hit4 = findCachedStreamFile(cacheKey);
-      if (hit4) return hit4;
     }
-    throw new Error('No se pudo obtener el audio de esta pista.');
+    throw new Error('No se pudo obtener el audio desde YouTube.');
   })().finally(() => {
     streamLocks.delete(cacheKey);
   });
@@ -1129,6 +1125,11 @@ const server = http.createServer(async (req, res) => {
           } catch (_) { return null; }
         })
         .filter(Boolean);
+      // Enriquecer primeras 12 carátulas con carátula oficial cuadrada (Apple/iTunes) en paralelo
+      await Promise.all(items.slice(0, 12).map(async (it) => {
+        const off = await fetchOfficialCover(it.title, it.artist);
+        if (off) it.thumbnail = off;
+      }));
       return sendJson(res, 200, { items });
     } catch (err) {
       const msg = /not a bot|cookies/i.test(err.message)
@@ -1211,7 +1212,8 @@ const server = http.createServer(async (req, res) => {
     const quality = body.quality === 'eco' ? 'eco' : 'hi';
     const title = String(body.title || id);
     const artist = String(body.artist || 'YouTube');
-    const thumbnail = String(body.thumbnail || '');
+    const officialArt = await fetchOfficialCover(title, artist);
+    const thumbnail = officialArt || String(body.thumbnail || '');
     const videoUrl = body.url || `https://www.youtube.com/watch?v=${id}`;
 
     if (!id) return sendJson(res, 400, { error: 'ID inválido' });
