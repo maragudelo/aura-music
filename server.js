@@ -92,7 +92,7 @@ function spawnYtDlpRaw(finalArgs) {
     p.stdout.on('data', (d) => { out += d.toString(); });
     p.stderr.on('data', (d) => { err += d.toString(); });
     p.on('close', (code) => {
-      if (code === 0) resolve(out);
+      if (code === 0 || code === 101) resolve(out);
       else reject(new Error(err || `yt-dlp exit ${code}`));
     });
     p.on('error', reject);
@@ -166,15 +166,17 @@ function sendJson(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 
-function fetchHttpsJson(url) {
+function fetchHttpsJson(url, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
-    https.get(url, { headers: { 'User-Agent': 'MiSpotifyApp/1.0' } }, (r) => {
+    const req = https.get(url, { headers: { 'User-Agent': 'MiSpotifyApp/1.0' } }, (r) => {
       let data = '';
       r.on('data', (c) => { data += c; });
       r.on('end', () => {
         try { resolve(JSON.parse(data || 'null')); } catch (e) { reject(e); }
       });
-    }).on('error', reject);
+    });
+    req.setTimeout(timeoutMs, () => { req.destroy(new Error('Timeout')); });
+    req.on('error', reject);
   });
 }
 
@@ -252,38 +254,31 @@ function downloadStreamWithFfmpeg(audioUrl, outPath) {
 
 async function tryPipedOrInvidiousAudio(ytId, outPath) {
   if (!ytId || ytId.length !== 11) return false;
-  const pipedBases = [
-    'https://pipedapi.kavin.rocks',
-    'https://pipedapi.adminforge.de',
-    'https://api.piped.private.coffee'
+  const candidates = [
+    { type: 'piped', url: `https://pipedapi.kavin.rocks/streams/${ytId}` },
+    { type: 'piped', url: `https://pipedapi.adminforge.de/streams/${ytId}` },
+    { type: 'inv', url: `https://inv.nadeko.net/api/v1/videos/${ytId}` },
+    { type: 'inv', url: `https://invidious.nerdvpn.de/api/v1/videos/${ytId}` }
   ];
-  for (const base of pipedBases) {
-    try {
-      const data = await fetchHttpsJson(`${base}/streams/${ytId}`);
-      const streams = (data && Array.isArray(data.audioStreams)) ? data.audioStreams : [];
-      const best = streams.find((s) => s.mimeType && s.mimeType.includes('mp4') && s.url) || streams.find((s) => s.url);
-      if (best && best.url) {
-        await downloadStreamWithFfmpeg(best.url, outPath);
-        return true;
+  try {
+    const audioUrl = await Promise.any(candidates.map(async (c) => {
+      const data = await fetchHttpsJson(c.url, 3500);
+      if (c.type === 'piped') {
+        const streams = (data && Array.isArray(data.audioStreams)) ? data.audioStreams : [];
+        const best = streams.find((s) => s.mimeType && s.mimeType.includes('mp4') && s.url) || streams.find((s) => s.url);
+        if (best && best.url) return best.url;
+      } else {
+        const fmts = (data && Array.isArray(data.adaptiveFormats)) ? data.adaptiveFormats : [];
+        const best = fmts.find((f) => f.type && f.type.includes('audio/mp4') && f.url) || fmts.find((f) => f.type && f.type.startsWith('audio/') && f.url);
+        if (best && best.url) return best.url;
       }
-    } catch (_) {}
+      throw new Error('No audio stream');
+    }));
+    await downloadStreamWithFfmpeg(audioUrl, outPath);
+    return true;
+  } catch (_) {
+    return false;
   }
-  const invBases = [
-    'https://inv.nadeko.net',
-    'https://invidious.nerdvpn.de'
-  ];
-  for (const base of invBases) {
-    try {
-      const data = await fetchHttpsJson(`${base}/api/v1/videos/${ytId}`);
-      const fmts = (data && Array.isArray(data.adaptiveFormats)) ? data.adaptiveFormats : [];
-      const best = fmts.find((f) => f.type && f.type.includes('audio/mp4') && f.url) || fmts.find((f) => f.type && f.type.startsWith('audio/') && f.url);
-      if (best && best.url) {
-        await downloadStreamWithFfmpeg(best.url, outPath);
-        return true;
-      }
-    } catch (_) {}
-  }
-  return false;
 }
 
 function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
@@ -332,16 +327,18 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
       cleanPartial();
 
       // Capa 4: SoundCloud saltando pistas con DRM
-      await spawnYtDlpRaw([
-        '-f', 'bestaudio',
-        '--extract-audio',
-        '--audio-format', 'm4a',
-        '--max-downloads', '1',
-        '--ignore-errors',
-        '--no-warnings',
-        '-o', outPath,
-        `scsearch5:${fallbackQ}`
-      ]);
+      try {
+        await spawnYtDlpRaw([
+          '-f', 'bestaudio',
+          '--extract-audio',
+          '--audio-format', 'm4a',
+          '--max-downloads', '1',
+          '--ignore-errors',
+          '--no-warnings',
+          '-o', outPath,
+          `scsearch5:${fallbackQ}`
+        ]);
+      } catch (_) {}
       if (validFile()) return outPath;
     }
     throw new Error('No se pudo obtener el audio desde YouTube ni respaldos.');
