@@ -431,27 +431,30 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
     }
   };
   const p = (async () => {
-    try {
-      await runYtDlp([
-        '-f', 'bestaudio[ext=m4a]/bestaudio',
-        '--no-playlist',
-        '--no-warnings',
-        '-o', outPath,
-        targetUrl
-      ], process.env.RENDER ? 4000 : 12000);
-      const hit1 = findCachedStreamFile(cacheKey);
-      if (hit1) return hit1;
-    } catch (e1) { console.error('[Capa1]', e1.message); }
-    cleanPartial();
-
-    // Capa 2: Piped / Invidious (sin cookies en servidores en la nube)
-    const ytMatch = /(?:v=|\/)([a-zA-Z0-9_-]{11})(?:[&?]|$)/.exec(String(targetUrl || ''));
-    const ytId = ytMatch ? ytMatch[1] : (cacheKey && cacheKey.length === 11 ? cacheKey : '');
-    if (ytId) {
-      const okPiped = await tryPipedOrInvidiousAudio(ytId, outPath);
-      const hit2 = okPiped ? findCachedStreamFile(cacheKey) : null;
-      if (hit2) return hit2;
+    const isSpSearch = String(targetUrl || '').startsWith('ytsearch');
+    if (!isSpSearch) {
+      try {
+        await runYtDlp([
+          '-f', 'bestaudio[ext=m4a]/bestaudio',
+          '--no-playlist',
+          '--no-warnings',
+          '-o', outPath,
+          targetUrl
+        ], process.env.RENDER ? 5000 : 12000);
+        const hit1 = findCachedStreamFile(cacheKey);
+        if (hit1) return hit1;
+      } catch (e1) { console.error('[Capa1]', e1.message); }
       cleanPartial();
+
+      // Capa 2: Piped / Invidious (sin cookies en servidores en la nube)
+      const ytMatch = /(?:v=|\/)([a-zA-Z0-9_-]{11})(?:[&?]|$)/.exec(String(targetUrl || ''));
+      const ytId = ytMatch ? ytMatch[1] : (cacheKey && cacheKey.length === 11 ? cacheKey : '');
+      if (ytId) {
+        const okPiped = await tryPipedOrInvidiousAudio(ytId, outPath);
+        const hit2 = okPiped ? findCachedStreamFile(cacheKey) : null;
+        if (hit2) return hit2;
+        cleanPartial();
+      }
     }
 
     // Capa 3: Versión alternativa en YouTube / YouTube Music (audio oficial)
@@ -466,25 +469,24 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
           '--ignore-errors',
           '--no-warnings',
           '-o', outPath,
-          `ytsearch3:${cleanQ} official audio`
-        ], process.env.RENDER ? 4000 : 10000);
+          `ytsearch2:${cleanQ} official audio`
+        ], process.env.RENDER ? 5000 : 10000);
         const hit3 = findCachedStreamFile(cacheKey);
         if (hit3) return hit3;
       } catch (e3) { console.error('[Capa3]', e3.message); }
       cleanPartial();
 
-      // Capa 4: Respaldo completo en la nube (salta previews de 29s con duration > 45)
+      // Capa 4: Respaldo rápido en la nube (scsearch3 sin match-filter lento)
       try {
         await spawnYtDlpRaw([
           '-f', 'bestaudio',
           '--extract-audio',
           '--audio-format', 'm4a',
-          '--match-filter', 'duration > 45',
           '--max-downloads', '1',
           '--ignore-errors',
           '--no-warnings',
           '-o', outPath,
-          `scsearch5:${cleanQ}`
+          `scsearch3:${cleanQ}`
         ], 45000);
       } catch (e4) { console.error('[Capa4]', e4.message); }
       const hit4 = findCachedStreamFile(cacheKey);
