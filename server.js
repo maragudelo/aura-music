@@ -325,9 +325,11 @@ async function fetchOfficialCover(title, artist) {
 
 function cleanQueryText(str) {
   return String(str || '')
-    .replace(/\((official|video|audio|lyrics|lyric|visualizer|hd|4k|en vivo|live).*?\)/gi, '')
-    .replace(/\[(official|video|audio|lyrics|lyric|visualizer|hd|4k).*?\]/gi, '')
+    .replace(/\((official|video|audio|lyrics|lyric|visualizer|hd|4k|en vivo|live|bonus|deluxe|remaster|with|feat).*?\)/gi, '')
+    .replace(/\[(official|video|audio|lyrics|lyric|visualizer|hd|4k|bonus|deluxe).*?\]/gi, '')
+    .replace(/\s*-\s*(remastered|deluxe|bonus|live|acoustic|radio edit|version).*$/i, '')
     .replace(/\b(ft\.?|feat\.?|official video|official audio|video oficial|letra)\b/gi, '')
+    .replace(/,/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -470,6 +472,23 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
 
   const cleanQ = [...new Set(String(fallbackQ || '').split(/\s+/).filter(Boolean))].join(' ');
   if (cleanQ) {
+    // Buscar directo en Piped (YouTube Music) si no teníamos YouTube ID
+    if (!ytId) {
+      try {
+        const sr = await fetchHttpsJson(`https://pipedapi.kavin.rocks/search?q=${encodeURIComponent(cleanQ)}&filter=music_songs`, 2500);
+        const firstUrl = sr && Array.isArray(sr.items) && sr.items[0] && sr.items[0].url;
+        const m = /v=([a-zA-Z0-9_-]{11})/.exec(String(firstUrl || ''));
+        if (m) {
+          const st = await fetchHttpsJson(`https://pipedapi.kavin.rocks/streams/${m[1]}`, 2500);
+          const streams = (st && Array.isArray(st.audioStreams)) ? st.audioStreams : [];
+          const best = streams.find((s) => s.mimeType && s.mimeType.includes('mp4') && s.url) || streams.find((s) => s.url);
+          if (best && best.url && !best.url.includes('.m3u8')) {
+            streamUrlCache.set(cacheKey, { url: best.url, exp: Date.now() + 15 * 60 * 1000 });
+            return best.url;
+          }
+        }
+      } catch (_) {}
+    }
     try {
       const out = await spawnYtDlpRaw([
         '-f', 'bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http][ext=mp3]/bestaudio[protocol^=http]',
