@@ -775,7 +775,10 @@
       <div id="artistChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"></div>
       <div id="searchHint" style="color:var(--muted);font-size:0.84rem;margin-bottom:12px;">Busca cualquier canción para reproducirla al instante o guardarla offline.</div>
       <div class="track-list" id="searchList"></div>
-      <div id="searchSentinel" style="text-align:center;padding:14px;color:var(--muted);font-size:0.8rem;"></div>
+      <div style="text-align:center;padding:10px;">
+        <button class="btn-glass hidden" id="loadMoreSearchBtn" style="font-size:0.8rem;">Cargar más canciones</button>
+      </div>
+      <div id="searchSentinel" style="text-align:center;padding:6px;color:var(--muted);font-size:0.8rem;"></div>
     </section>
 
     <!-- LISTAS -->
@@ -2129,7 +2132,7 @@
       }
       searchLoading = true;
       try {
-        const res = await fetch(apiUrl(`/api/search?q=${encodeURIComponent(lastSearchQuery)}&offset=${searchOffset}&limit=20`));
+        const res = await fetch(apiUrl(`/api/search?q=${encodeURIComponent(lastSearchQuery)}&offset=${searchOffset}&limit=40`));
         const data = await res.json();
         const batch = data.items || [];
         if (append) {
@@ -2138,9 +2141,10 @@
           state.searchResults = batch;
         }
         searchOffset += batch.length;
-        if (batch.length < 20 || /^https?:\/\//i.test(lastSearchQuery)) searchHasMore = false;
+        if (batch.length < 30 || /^https?:\/\//i.test(lastSearchQuery)) searchHasMore = false;
         $('searchHint').textContent = state.searchResults.length ? `${state.searchResults.length} pistas encontradas (baja para ver más).` : 'Sin resultados.';
         $('searchSentinel').textContent = searchHasMore ? 'Desliza hacia abajo para cargar más...' : '';
+        if ($('loadMoreSearchBtn')) $('loadMoreSearchBtn').classList.toggle('hidden', !searchHasMore);
         renderSearch();
         if (!append && batch.length) {
           batch.slice(0, 2).forEach((r) => {
@@ -2165,6 +2169,7 @@
       obs.observe($('searchSentinel'));
     }
     $('searchBtn').onclick = () => doSearch(false);
+    if ($('loadMoreSearchBtn')) $('loadMoreSearchBtn').onclick = () => doSearch(true);
     $('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(false); });
 
     function openDownloadModal(item) {
@@ -2734,7 +2739,10 @@
     function setProfileLabel(name) {
       const sp = $('profilePill').querySelector('span');
       if (sp) sp.textContent = name || 'Cuenta';
+      if (name) localStorage.setItem('mi_spotify_display_name_' + state.userProfile, name);
     }
+    const savedLocalName = localStorage.getItem('mi_spotify_display_name_' + state.userProfile);
+    if (savedLocalName) setProfileLabel(savedLocalName);
     $('saveRenameBtn').onclick = async () => {
       const displayName = $('renameInput').value.trim();
       if (!displayName) return;
@@ -2809,7 +2817,7 @@
     }
 
     $('openSettingsBtn').onclick = () => {
-      $('settingsNameInput').value = state.currentUser ? state.currentUser.displayName : '';
+      $('settingsNameInput').value = (state.currentUser && state.currentUser.displayName) || localStorage.getItem('mi_spotify_display_name_' + state.userProfile) || '';
       $('audioQualitySelect').value = localStorage.getItem('mi_spotify_quality') || 'eco';
       $('settingsMsg').textContent = '';
       $('settingsModal').classList.add('open');
@@ -2823,7 +2831,8 @@
       const displayName = $('settingsNameInput').value.trim();
       if (!displayName) return;
       if (!state.token) {
-        $('settingsMsg').textContent = 'Inicia sesión primero en Cuenta para guardar tu nombre.';
+        setProfileLabel(displayName);
+        $('settingsMsg').textContent = 'Nombre guardado en este dispositivo.';
         return;
       }
       const res = await fetch(apiUrl('/api/auth/update-name'), {
@@ -2836,6 +2845,9 @@
         state.currentUser = data.user;
         setProfileLabel(data.user.displayName);
         $('settingsMsg').textContent = 'Nombre actualizado.';
+      } else if (res.status === 401) {
+        setProfileLabel(displayName);
+        $('settingsMsg').textContent = 'Nombre guardado en este dispositivo (inicia sesión en Cuenta para sincronizar).';
       } else {
         $('settingsMsg').textContent = data.error || 'No se pudo actualizar.';
       }

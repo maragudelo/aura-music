@@ -996,10 +996,10 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/search' && req.method === 'GET') {
     const q = (urlObj.searchParams.get('q') || '').trim();
     const offset = Math.max(0, Number(urlObj.searchParams.get('offset') || 0));
-    const limit = Math.min(30, Math.max(10, Number(urlObj.searchParams.get('limit') || 20)));
+    const limit = Math.min(60, Math.max(10, Number(urlObj.searchParams.get('limit') || 40)));
     if (!q) return sendJson(res, 400, { error: 'Falta búsqueda' });
     const isUrl = /^https?:\/\//i.test(q);
-    const target = isUrl ? q : `ytsearch100:${q}`;
+    const target = isUrl ? q : `ytsearch200:${q}`;
     try {
       const args = [
         '--dump-json',
@@ -1053,7 +1053,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (!id) return sendJson(res, 400, { error: 'No se pudo iniciar la radio.' });
       const out = await runYtDlp([
-        '--dump-json', '--flat-playlist', '--playlist-end', '25', '--no-warnings',
+        '--dump-json', '--flat-playlist', '--playlist-end', '50', '--no-warnings',
         `https://www.youtube.com/watch?v=${id}&list=RD${id}`
       ]);
       const items = out.trim().split(/\r?\n/).filter(Boolean).map((line) => {
