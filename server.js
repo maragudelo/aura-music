@@ -206,6 +206,7 @@ function spawnYtDlpRaw(finalArgs, timeoutMs = 20000) {
 let lastCookieRefreshAt = 0;
 let cookieRefreshPromise = null;
 async function autoRefreshYouTubeCookies() {
+  if (process.platform !== 'win32') return false;
   const now = Date.now();
   if (now - lastCookieRefreshAt < 10 * 60 * 1000) return false;
   if (cookieRefreshPromise) return cookieRefreshPromise;
@@ -238,27 +239,25 @@ async function autoRefreshYouTubeCookies() {
   }
 }
 
-async function runYtDlp(args) {
+async function runYtDlp(args, timeoutMs = 12000) {
   const baseArgs = ['--js-runtimes', 'node', '--concurrent-fragments', '4', ...args];
   if (process.env.PROXY_URL) baseArgs.unshift('--proxy', process.env.PROXY_URL);
   const withCookies = fs.existsSync(COOKIES_FILE)
     ? ['--cookies', COOKIES_FILE, ...baseArgs]
     : baseArgs;
   try {
-    return await spawnYtDlpRaw(withCookies);
+    return await spawnYtDlpRaw(withCookies, timeoutMs);
   } catch (err) {
-    if (!/not a bot|cookies|sign in|confirm you|403|available|blocked|age/i.test(err.message || '')) {
+    if (!/not a bot|cookies|sign in|confirm you|403|available|blocked|age|timeout/i.test(err.message || '')) {
       throw err;
     }
-    // 1) Intentar renovar cookies.txt automáticamente desde Edge/Firefox/Brave/Chrome (en PC local)
     const refreshed = await autoRefreshYouTubeCookies();
     if (refreshed && fs.existsSync(COOKIES_FILE)) {
       try {
-        return await spawnYtDlpRaw(['--cookies', COOKIES_FILE, ...baseArgs]);
+        return await spawnYtDlpRaw(['--cookies', COOKIES_FILE, ...baseArgs], timeoutMs);
       } catch (_) {}
     }
-    // 2) Fallback sin cookies usando clientes tv/web_embedded/mweb (funcionan sin PO token)
-    return await spawnYtDlpRaw(['--extractor-args', 'youtube:player_client=tv,web_embedded,mweb', ...baseArgs]);
+    return await spawnYtDlpRaw(['--extractor-args', 'youtube:player_client=tv,web_embedded,mweb', ...baseArgs], timeoutMs);
   }
 }
 
@@ -342,7 +341,7 @@ function downloadStreamWithFfmpeg(audioUrl, outPath) {
     const p = spawn('ffmpeg', [
       '-y', '-loglevel', 'error',
       '-i', audioUrl,
-      '-vn', '-c:a', 'aac', '-b:a', '128k',
+      '-vn', '-c:a', 'aac', '-b:a', '256k',
       '-movflags', '+faststart',
       outPath
     ], { windowsHide: true });
@@ -385,12 +384,27 @@ async function tryPipedOrInvidiousAudio(ytId, outPath) {
   }
 }
 
+function findCachedStreamFile(cacheKey) {
+  for (const ext of ['m4a', 'mp3', 'aac', 'webm', 'ogg']) {
+    const fp = path.join(MEDIA_DIR, `stream_${cacheKey}.${ext}`);
+    if (fs.existsSync(fp) && fs.statSync(fp).size > 10000) return fp;
+  }
+  return null;
+}
+
 function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
   const outPath = path.join(MEDIA_DIR, `stream_${cacheKey}.m4a`);
-  const validFile = () => fs.existsSync(outPath) && fs.statSync(outPath).size > 10000;
-  if (validFile()) return Promise.resolve(outPath);
+  const existing0 = findCachedStreamFile(cacheKey);
+  if (existing0) return Promise.resolve(existing0);
   if (streamLocks.has(cacheKey)) return streamLocks.get(cacheKey);
-  const cleanPartial = () => { try { if (fs.existsSync(outPath) && fs.statSync(outPath).size <= 10000) fs.unlinkSync(outPath); } catch (_) {} };
+  const cleanPartial = () => {
+    for (const ext of ['m4a', 'mp3', 'aac', 'webm', 'ogg', 'part']) {
+      try {
+        const fp = path.join(MEDIA_DIR, `stream_${cacheKey}.${ext}`);
+        if (fs.existsSync(fp) && fs.statSync(fp).size <= 10000) fs.unlinkSync(fp);
+      } catch (_) {}
+    }
+  };
   const p = (async () => {
     try {
       await runYtDlp([
@@ -399,8 +413,9 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
         '--no-warnings',
         '-o', outPath,
         targetUrl
-      ]);
-      if (validFile()) return outPath;
+      ], 9000);
+      const hit1 = findCachedStreamFile(cacheKey);
+      if (hit1) return hit1;
     } catch (_) {}
     cleanPartial();
 
@@ -409,7 +424,8 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
     const ytId = ytMatch ? ytMatch[1] : (cacheKey && cacheKey.length === 11 ? cacheKey : '');
     if (ytId) {
       const okPiped = await tryPipedOrInvidiousAudio(ytId, outPath);
-      if (okPiped && validFile()) return outPath;
+      const hit2 = okPiped ? findCachedStreamFile(cacheKey) : null;
+      if (hit2) return hit2;
       cleanPartial();
     }
 
@@ -426,25 +442,25 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
           '--no-warnings',
           '-o', outPath,
           `ytsearch3:${cleanQ} audio`
-        ], 10000);
-        if (validFile()) return outPath;
+        ], 8000);
+        const hit3 = findCachedStreamFile(cacheKey);
+        if (hit3) return hit3;
       } catch (_) {}
       cleanPartial();
 
-      // Capa 4: Respaldo automático en la nube (cuando YouTube bloquea IPs de nube)
+      // Capa 4: Respaldo directo sin transcodificar (arranca en 2-4s)
       try {
         await spawnYtDlpRaw([
-          '-f', 'bestaudio',
-          '--extract-audio',
-          '--audio-format', 'm4a',
+          '-f', 'bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio',
           '--max-downloads', '1',
           '--ignore-errors',
           '--no-warnings',
-          '-o', outPath,
+          '-o', path.join(MEDIA_DIR, `stream_${cacheKey}.%(ext)s`),
           `scsearch5:${cleanQ}`
-        ], 15000);
+        ], 18000);
       } catch (_) {}
-      if (validFile()) return outPath;
+      const hit4 = findCachedStreamFile(cacheKey);
+      if (hit4) return hit4;
     }
     throw new Error('No se pudo obtener el audio de esta pista.');
   })().finally(() => {
@@ -1061,7 +1077,8 @@ const server = http.createServer(async (req, res) => {
       const ytTarget = id === 'sp' && fallbackQ ? `ytsearch1:${fallbackQ}` : `https://www.youtube.com/watch?v=${id}`;
       const cacheKey = id === 'sp' ? crypto.createHash('md5').update(fallbackQ || id).digest('hex').slice(0, 12) : id;
       const filePath = await ensureStreamCached(cacheKey, ytTarget, fallbackQ);
-      return serveFileWithRange(req, res, filePath, 'audio/mp4');
+      const mime = filePath.endsWith('.mp3') ? 'audio/mpeg' : (filePath.endsWith('.ogg') ? 'audio/ogg' : (filePath.endsWith('.webm') ? 'audio/webm' : 'audio/mp4'));
+      return serveFileWithRange(req, res, filePath, mime);
     } catch (err) {
       const msg = /not a bot|cookies/i.test(err.message)
         ? 'YouTube pidió verificación de sesión: agrega cookies.txt en ⚙️ Ajustes.'
@@ -1078,7 +1095,8 @@ const server = http.createServer(async (req, res) => {
     const limit = Math.min(60, Math.max(10, Number(urlObj.searchParams.get('limit') || 40)));
     if (!q) return sendJson(res, 400, { error: 'Falta búsqueda' });
     const isUrl = /^https?:\/\//i.test(q);
-    const target = isUrl ? q : `ytsearch200:${q}`;
+    const searchWindow = offset + limit <= 50 ? 50 : Math.min(200, offset + limit + 20);
+    const target = isUrl ? q : `ytsearch${searchWindow}:${q}`;
     try {
       const args = [
         '--dump-json',
@@ -1089,7 +1107,7 @@ const server = http.createServer(async (req, res) => {
         args.push('--playlist-start', String(offset + 1), '--playlist-end', String(offset + limit));
       }
       args.push(target);
-      const out = await runYtDlp(args);
+      const out = await spawnYtDlpRaw(args, 25000);
       const items = out
         .trim()
         .split(/\r?\n/)
