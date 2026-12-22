@@ -1,0 +1,12 @@
+{
+  "name": "aura-mi-spotify",
+  "version": "1.0.0",
+  "description": "AURA - Reproductor musical sin anuncios, con letras sincronizadas y perfiles independientes.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

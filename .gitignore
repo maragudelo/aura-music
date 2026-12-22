@@ -1,0 +1,7 @@
+downloads/
+cookies.txt
+users.json
+sessions.json
+library*.json
+*.bat
+node_modules/

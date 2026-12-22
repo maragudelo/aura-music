@@ -1,0 +1,18 @@
+{
+  "name": "Mi Spotify Sin Anuncios",
+  "short_name": "Mi Spotify",
+  "description": "Música y video desde YouTube sin anuncios, ultra liviano y 100% offline para PC e iPhone.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0E0D0D",
+  "theme_color": "#D4AF6A",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230E0D0D'/%3E%3Ccircle cx='256' cy='256' r='190' fill='none' stroke='%23D4AF6A' stroke-width='20'/%3E%3Cpath d='M185 185c48-16 116-12 162 14M172 246c56-16 130-12 178 16M168 308c54-14 118-10 158 14' fill='none' stroke='%23D4AF6A' stroke-width='24' stroke-linecap='round'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
