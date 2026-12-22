@@ -416,7 +416,7 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
       ], 6000);
       const hit1 = findCachedStreamFile(cacheKey);
       if (hit1) return hit1;
-    } catch (_) {}
+    } catch (e1) { console.error('[Capa1]', e1.message); }
     cleanPartial();
 
     // Capa 2: Piped / Invidious (sin cookies en servidores en la nube)
@@ -445,7 +445,7 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
         ], 6000);
         const hit3 = findCachedStreamFile(cacheKey);
         if (hit3) return hit3;
-      } catch (_) {}
+      } catch (e3) { console.error('[Capa3]', e3.message); }
       cleanPartial();
 
       // Capa 4: Respaldo probado en la nube (--extract-audio m4a)
@@ -459,8 +459,8 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
           '--no-warnings',
           '-o', outPath,
           `scsearch5:${cleanQ}`
-        ], 25000);
-      } catch (_) {}
+        ], 45000);
+      } catch (e4) { console.error('[Capa4]', e4.message); }
       const hit4 = findCachedStreamFile(cacheKey);
       if (hit4) return hit4;
     }
