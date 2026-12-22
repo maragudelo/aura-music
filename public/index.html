@@ -1519,12 +1519,24 @@
     };
 
     async function cacheMediaUrl(mediaUrl) {
-      if (!mediaUrl || mediaUrl.startsWith('idb://') || mediaUrl.startsWith('/api/stream') || !('caches' in window)) return;
+      if (!mediaUrl || mediaUrl.startsWith('idb://') || !('caches' in window)) return;
       const cache = await caches.open(CACHE_NAME);
       const res = await fetch(apiUrl(mediaUrl));
       if (!res.ok) throw new Error('Error cacheando');
       await cache.put(mediaUrl, res);
       state.offlineUrls.add(mediaUrl);
+      localStorage.setItem(LS_OFFLINE, JSON.stringify([...state.offlineUrls]));
+    }
+
+    async function removeTrackOffline(mediaUrl) {
+      if (!mediaUrl) return;
+      if ('caches' in window) {
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.delete(mediaUrl);
+        } catch (_) {}
+      }
+      state.offlineUrls.delete(mediaUrl);
       localStorage.setItem(LS_OFFLINE, JSON.stringify([...state.offlineUrls]));
     }
 
@@ -1704,9 +1716,13 @@
         row.querySelector('.fav-btn').onclick = () => toggleFavoriteTrack(tr);
         row.querySelector('.addpl-btn').onclick = () => openAddToPlaylistModal(tr);
         row.querySelector('.off-btn').onclick = async () => {
-          if (isOffline) return;
-          await cacheMediaUrl(tr.mediaUrl).catch(() => {});
-          renderLibrary();
+          if (tr.isLocalFile) return;
+          if (isOffline) {
+            await removeTrackOffline(tr.mediaUrl);
+          } else {
+            await cacheMediaUrl(tr.mediaUrl).catch(() => {});
+          }
+          renderAll();
         };
         wrap.appendChild(row);
       });
@@ -1795,6 +1811,7 @@
       const list = allTracks();
       (state.library.playlists || []).forEach((pl) => {
         const tracks = pl.trackIds.map((id) => list.find((t) => t.trackId === id)).filter(Boolean);
+        const allOffline = tracks.length > 0 && tracks.every((t) => t.isLocalFile || state.offlineUrls.has(t.mediaUrl));
         const isOpen = expandedPlaylists.has(pl.id);
         const card = document.createElement('div');
         card.className = 'glass-panel';
@@ -1808,7 +1825,8 @@
               <button class="btn-gold play-pl" style="padding:6px 12px;font-size:0.76rem;">Reproducir</button>
               <button class="btn-glass shuffle-pl" style="padding:6px 11px;font-size:0.76rem;">Aleatorio</button>
               <button class="btn-glass smart-pl" style="padding:6px 11px;font-size:0.76rem;">+ Mix YouTube</button>
-              <button class="btn-glass off-pl" style="padding:6px 11px;font-size:0.76rem;">Offline</button>
+              <button class="btn-glass off-pl" style="padding:6px 11px;font-size:0.76rem;${allOffline ? 'border-color:rgba(212,175,106,0.5);color:var(--gold);' : ''}">${allOffline ? 'Quitar Offline' : 'Descargar Offline'}</button>
+              ${pl.id !== 'fav' ? '<button class="btn-glass del-pl" style="padding:6px 10px;font-size:0.74rem;color:#F87171;">Eliminar</button>' : ''}
             </div>
           </div>
           <div class="pl-tracks ${isOpen ? '' : 'hidden'}" style="margin-top:12px;display:grid;gap:8px;border-top:1px solid var(--border);padding-top:10px;"></div>
@@ -1859,11 +1877,38 @@
           }
         };
         card.querySelector('.off-pl').onclick = async (e) => {
-          e.target.textContent = 'Guardando...';
-          for (const t of tracks) await cacheMediaUrl(t.mediaUrl).catch(() => {});
-          e.target.textContent = 'Listo Offline';
-          renderLibrary();
+          if (!tracks.length) return;
+          if (allOffline) {
+            e.target.textContent = 'Quitando...';
+            for (const t of tracks) await removeTrackOffline(t.mediaUrl);
+            renderAll();
+            return;
+          }
+          let done = 0;
+          for (const t of tracks) {
+            done++;
+            e.target.textContent = `Descargando ${done}/${tracks.length}...`;
+            if (!t.isLocalFile && !state.offlineUrls.has(t.mediaUrl)) {
+              await cacheMediaUrl(t.mediaUrl).catch(() => {});
+            }
+          }
+          renderAll();
         };
+        const delBtn = card.querySelector('.del-pl');
+        if (delBtn) {
+          delBtn.onclick = async () => {
+            const res = await fetch(apiUrl('/api/playlists'), {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'deletePlaylist', playlistId: pl.id })
+            });
+            const d = await res.json();
+            if (d.ok) {
+              state.library = d.library;
+              localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
+              renderAll();
+            }
+          };
+        }
 
         const trWrap = card.querySelector('.pl-tracks');
         if (isOpen) {
@@ -1871,6 +1916,7 @@
             trWrap.innerHTML = '<div style="font-size:0.8rem;color:var(--muted);">No hay canciones en esta playlist todavía.</div>';
           } else {
             tracks.forEach((tr, idx) => {
+              const rowOff = tr.isLocalFile || state.offlineUrls.has(tr.mediaUrl);
               const row = document.createElement('div');
               row.className = 'track-item';
               row.style.padding = '7px 10px';
@@ -1880,9 +1926,16 @@
                   <div class="track-title" style="font-size:0.84rem;">${esc(tr.title)}</div>
                   <div class="track-sub" style="font-size:0.72rem;">${esc(tr.artist)}</div>
                 </div>
+                <button class="tactile-btn off-pl-tr ${rowOff ? 'saved' : ''}" style="width:30px;height:30px;" title="${rowOff ? 'Quitar de Offline' : 'Descargar Offline'}">${rowOff ? SVG_CHECK : SVG_DL}</button>
                 <button class="tactile-btn rm-pl-btn" style="width:30px;height:30px;font-size:0.75rem;" title="Quitar de playlist">×</button>
               `;
               row.querySelector('.track-info').onclick = () => playTrack(tracks, idx);
+              row.querySelector('.off-pl-tr').onclick = async () => {
+                if (tr.isLocalFile) return;
+                if (rowOff) await removeTrackOffline(tr.mediaUrl);
+                else await cacheMediaUrl(tr.mediaUrl).catch(() => {});
+                renderAll();
+              };
               row.querySelector('.rm-pl-btn').onclick = async () => {
                 const res = await fetch(apiUrl('/api/playlists'), {
                   method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1906,6 +1959,13 @@
 
     async function resolvePlayableSrc(track) {
       if (track.isLocalFile) return URL.createObjectURL(await getBlobFromIDB(track.trackId));
+      if ('caches' in window && track.mediaUrl) {
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          const hit = await cache.match(track.mediaUrl);
+          if (hit) return URL.createObjectURL(await hit.blob());
+        } catch (_) {}
+      }
       return apiUrl(track.mediaUrl);
     }
 

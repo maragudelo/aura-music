@@ -1333,6 +1333,9 @@ const server = http.createServer(async (req, res) => {
         pl.trackIds = pl.trackIds.filter((id) => id !== body.trackId);
         saveLibrary(lib, reqUser);
       }
+    } else if (body.action === 'deletePlaylist' && body.playlistId && body.playlistId !== 'fav') {
+      lib.playlists = lib.playlists.filter((p) => p.id !== body.playlistId);
+      saveLibrary(lib, reqUser);
     } else if (body.action === 'sync' && body.library && Array.isArray(body.library.playlists)) {
       const inc = body.library;
       const mergedTracks = [...(lib.tracks || [])];
