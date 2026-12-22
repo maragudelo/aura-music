@@ -413,7 +413,7 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
         '--no-warnings',
         '-o', outPath,
         targetUrl
-      ], 9000);
+      ], 6000);
       const hit1 = findCachedStreamFile(cacheKey);
       if (hit1) return hit1;
     } catch (_) {}
@@ -442,22 +442,24 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
           '--no-warnings',
           '-o', outPath,
           `ytsearch3:${cleanQ} audio`
-        ], 8000);
+        ], 6000);
         const hit3 = findCachedStreamFile(cacheKey);
         if (hit3) return hit3;
       } catch (_) {}
       cleanPartial();
 
-      // Capa 4: Respaldo directo sin transcodificar (arranca en 2-4s)
+      // Capa 4: Respaldo probado en la nube (--extract-audio m4a)
       try {
         await spawnYtDlpRaw([
-          '-f', 'bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio',
+          '-f', 'bestaudio',
+          '--extract-audio',
+          '--audio-format', 'm4a',
           '--max-downloads', '1',
           '--ignore-errors',
           '--no-warnings',
-          '-o', path.join(MEDIA_DIR, `stream_${cacheKey}.%(ext)s`),
+          '-o', outPath,
           `scsearch5:${cleanQ}`
-        ], 18000);
+        ], 25000);
       } catch (_) {}
       const hit4 = findCachedStreamFile(cacheKey);
       if (hit4) return hit4;
@@ -1143,7 +1145,7 @@ const server = http.createServer(async (req, res) => {
     if (!q || q.length < 2) return sendJson(res, 200, { queries: [], items: [] });
     try {
       const raw = await new Promise((resolve, reject) => {
-        const u = `https://suggestqueries-clients6.youtube.com/complete/search?client=firefox&ds=yt&q=${encodeURIComponent(q)}`;
+        const u = `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=${encodeURIComponent(q)}`;
         const r = https.get(u, { headers: { 'User-Agent': 'Mozilla/5.0' } }, (resp) => {
           let d = ''; resp.on('data', (c) => d += c); resp.on('end', () => resolve(d));
         });
