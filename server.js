@@ -1259,13 +1259,27 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // 2) Buscar en YouTube / YouTube Music con paginación infinita (offset + limit)
+  // 2) Buscar rápido (<300ms en catálogo oficial + YouTube para enlaces)
   if (pathname === '/api/search' && req.method === 'GET') {
     const q = (urlObj.searchParams.get('q') || '').trim();
     const offset = Math.max(0, Number(urlObj.searchParams.get('offset') || 0));
     const limit = Math.min(60, Math.max(10, Number(urlObj.searchParams.get('limit') || 40)));
     if (!q) return sendJson(res, 400, { error: 'Falta búsqueda' });
     const isUrl = /^https?:\/\//i.test(q);
+    if (!isUrl && process.env.RENDER) {
+      try {
+        const itunes = await fetchHttpsJson(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=${limit}&offset=${offset}`, 3500);
+        const rows = (itunes && Array.isArray(itunes.results) ? itunes.results : []).map((r) => ({
+          id: 'sp',
+          title: r.trackName || 'Sin título',
+          artist: r.artistName || 'Artista',
+          duration: Math.round((r.trackTimeMillis || 0) / 1000),
+          thumbnail: r.artworkUrl100 ? String(r.artworkUrl100).replace('100x100bb', '600x600bb') : '',
+          url: ''
+        }));
+        if (rows.length) return sendJson(res, 200, { items: rows });
+      } catch (_) {}
+    }
     const searchWindow = offset + limit <= 40 ? 40 : Math.min(200, offset + limit + 20);
     const target = isUrl ? q : `ytsearch${searchWindow}:${q}`;
     try {
@@ -1333,13 +1347,17 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/suggest' && req.method === 'GET') {
     const q = (urlObj.searchParams.get('q') || '').trim();
     if (!q || q.length < 2) return sendJson(res, 200, { queries: [], items: [] });
+    if (!global.__suggestCache) global.__suggestCache = new Map();
+    const cKey = q.toLowerCase();
+    const hit = global.__suggestCache.get(cKey);
+    if (hit && hit.exp > Date.now()) return sendJson(res, 200, hit.data);
     try {
       const raw = await new Promise((resolve, reject) => {
         const u = `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=${encodeURIComponent(q)}`;
         const r = https.get(u, { headers: { 'User-Agent': 'Mozilla/5.0' } }, (resp) => {
           let d = ''; resp.on('data', (c) => d += c); resp.on('end', () => resolve(d));
         });
-        r.setTimeout(2500, () => r.destroy(new Error('Timeout')));
+        r.setTimeout(1500, () => r.destroy(new Error('Timeout')));
         r.on('error', reject);
       });
       const parsed = JSON.parse(raw || '[]');
@@ -1351,7 +1369,9 @@ const server = http.createServer(async (req, res) => {
         { kind: 'Playlist', label: `Mix: ${lead}`, q: `${lead} playlist mix` },
         { kind: 'Playlist', label: `Lo mejor de ${q}`, q: `${q} mejores exitos playlist` }
       ];
-      return sendJson(res, 200, { queries, items });
+      const out = { queries, items };
+      global.__suggestCache.set(cKey, { exp: Date.now() + 10 * 60 * 1000, data: out });
+      return sendJson(res, 200, out);
     } catch (_) {
       return sendJson(res, 200, { queries: [], items: [] });
     }
