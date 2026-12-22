@@ -6,6 +6,7 @@ library*.json
 friends_*.json
 inbox_*.json
 auth_config.json
+upstash_config.json
 *.log
 *.bat
 node_modules/

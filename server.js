@@ -46,8 +46,11 @@ function loadLibrary(user) {
   return { tracks: [], playlists: [{ id: 'fav', name: 'Favoritas', trackIds: [] }] };
 }
 
-const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
-const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
+const UPSTASH_CFG_FILE = path.join(ROOT, 'upstash_config.json');
+let localUpstashCfg = {};
+try { if (fs.existsSync(UPSTASH_CFG_FILE)) localUpstashCfg = JSON.parse(fs.readFileSync(UPSTASH_CFG_FILE, 'utf8')); } catch (_) {}
+const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || localUpstashCfg.url || '').replace(/\/+$/, '');
+const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || localUpstashCfg.token || '';
 
 async function upstashCmd(cmdArr) {
   if (!UPSTASH_URL || !UPSTASH_TOKEN) return null;
