@@ -425,7 +425,7 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
         '--no-warnings',
         '-o', outPath,
         targetUrl
-      ], 25000);
+      ], 6000);
       const hit1 = findCachedStreamFile(cacheKey);
       if (hit1) return hit1;
     } catch (e1) { console.error('[Capa1]', e1.message); }
@@ -454,13 +454,29 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
           '--no-warnings',
           '-o', outPath,
           `ytsearch3:${cleanQ} official audio`
-        ], 20000);
+        ], 6000);
         const hit3 = findCachedStreamFile(cacheKey);
         if (hit3) return hit3;
       } catch (e3) { console.error('[Capa3]', e3.message); }
       cleanPartial();
+
+      // Capa 4: Respaldo automático en la nube para que sí suene con PC apagado
+      try {
+        await spawnYtDlpRaw([
+          '-f', 'bestaudio',
+          '--extract-audio',
+          '--audio-format', 'm4a',
+          '--max-downloads', '1',
+          '--ignore-errors',
+          '--no-warnings',
+          '-o', outPath,
+          `scsearch5:${cleanQ}`
+        ], 45000);
+      } catch (e4) { console.error('[Capa4]', e4.message); }
+      const hit4 = findCachedStreamFile(cacheKey);
+      if (hit4) return hit4;
     }
-    throw new Error('No se pudo obtener el audio desde YouTube.');
+    throw new Error('No se pudo obtener el audio de esta pista.');
   })().finally(() => {
     streamLocks.delete(cacheKey);
   });
