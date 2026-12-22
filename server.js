@@ -20,6 +20,8 @@ if (!fs.existsSync(MEDIA_DIR)) fs.mkdirSync(MEDIA_DIR, { recursive: true });
 if (!fs.existsSync(PUBLIC_DIR)) fs.mkdirSync(PUBLIC_DIR, { recursive: true });
 if (process.env.YOUTUBE_COOKIES && !fs.existsSync(COOKIES_FILE)) {
   fs.writeFileSync(COOKIES_FILE, process.env.YOUTUBE_COOKIES, 'utf8');
+} else if (fs.existsSync('/etc/secrets/cookies.txt') && !fs.existsSync(COOKIES_FILE)) {
+  fs.copyFileSync('/etc/secrets/cookies.txt', COOKIES_FILE);
 }
 
 function getLibraryFile(user) {
@@ -84,18 +86,33 @@ function getLocalIP() {
   return '127.0.0.1';
 }
 
-function spawnYtDlpRaw(finalArgs) {
+function spawnYtDlpRaw(finalArgs, timeoutMs = 20000) {
   return new Promise((resolve, reject) => {
     const p = spawn('yt-dlp', finalArgs, { windowsHide: true });
     let out = '';
     let err = '';
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { p.kill('SIGKILL'); } catch (_) {}
+      reject(new Error('yt-dlp timeout'));
+    }, timeoutMs);
     p.stdout.on('data', (d) => { out += d.toString(); });
     p.stderr.on('data', (d) => { err += d.toString(); });
     p.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       if (code === 0 || code === 101) resolve(out);
       else reject(new Error(err || `yt-dlp exit ${code}`));
     });
-    p.on('error', reject);
+    p.on('error', (e) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(e);
+    });
   });
 }
 
