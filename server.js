@@ -327,7 +327,8 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
     }
 
     // Capa 3: Versión alternativa en YouTube (audio/lyric)
-    if (fallbackQ) {
+    const cleanQ = [...new Set(String(fallbackQ || '').split(/\s+/).filter(Boolean))].join(' ');
+    if (cleanQ) {
       try {
         await spawnYtDlpRaw([
           '--js-runtimes', 'node',
@@ -337,13 +338,28 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
           '--ignore-errors',
           '--no-warnings',
           '-o', outPath,
-          `ytsearch3:${fallbackQ} audio`
-        ]);
+          `ytsearch3:${cleanQ} audio`
+        ], 10000);
         if (validFile()) return outPath;
+      } catch (_) {}
+      cleanPartial();
+
+      // Capa 4: Respaldo automático en la nube (cuando YouTube bloquea IPs de nube)
+      try {
+        await spawnYtDlpRaw([
+          '-f', 'bestaudio',
+          '--extract-audio',
+          '--audio-format', 'm4a',
+          '--max-downloads', '1',
+          '--ignore-errors',
+          '--no-warnings',
+          '-o', outPath,
+          `scsearch5:${cleanQ}`
+        ], 15000);
       } catch (_) {}
       if (validFile()) return outPath;
     }
-    throw new Error('No se pudo obtener el audio desde YouTube.');
+    throw new Error('No se pudo obtener el audio de esta pista.');
   })().finally(() => {
     streamLocks.delete(cacheKey);
   });
