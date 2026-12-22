@@ -324,24 +324,9 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
         ]);
         if (validFile()) return outPath;
       } catch (_) {}
-      cleanPartial();
-
-      // Capa 4: SoundCloud saltando pistas con DRM
-      try {
-        await spawnYtDlpRaw([
-          '-f', 'bestaudio',
-          '--extract-audio',
-          '--audio-format', 'm4a',
-          '--max-downloads', '1',
-          '--ignore-errors',
-          '--no-warnings',
-          '-o', outPath,
-          `scsearch5:${fallbackQ}`
-        ]);
-      } catch (_) {}
       if (validFile()) return outPath;
     }
-    throw new Error('No se pudo obtener el audio desde YouTube ni respaldos.');
+    throw new Error('No se pudo obtener el audio desde YouTube.');
   })().finally(() => {
     streamLocks.delete(cacheKey);
   });
