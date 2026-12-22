@@ -417,6 +417,95 @@ function findCachedStreamFile(cacheKey) {
   return null;
 }
 
+const streamUrlCache = new Map();
+
+async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
+  const cached = streamUrlCache.get(cacheKey);
+  if (cached && cached.exp > Date.now() && cached.url) return cached.url;
+
+  const ytMatch = /(?:v=|\/)([a-zA-Z0-9_-]{11})(?:[&?]|$)/.exec(String(targetUrl || ''));
+  const ytId = ytMatch ? ytMatch[1] : (cacheKey && cacheKey.length === 11 ? cacheKey : '');
+  if (ytId) {
+    const candidates = [
+      { type: 'piped', url: `https://pipedapi.kavin.rocks/streams/${ytId}` },
+      { type: 'piped', url: `https://pipedapi.adminforge.de/streams/${ytId}` },
+      { type: 'inv', url: `https://inv.nadeko.net/api/v1/videos/${ytId}` },
+      { type: 'inv', url: `https://invidious.nerdvpn.de/api/v1/videos/${ytId}` }
+    ];
+    try {
+      const audioUrl = await Promise.any(candidates.map(async (c) => {
+        const data = await fetchHttpsJson(c.url, 3000);
+        if (c.type === 'piped') {
+          const streams = (data && Array.isArray(data.audioStreams)) ? data.audioStreams : [];
+          const best = streams.find((s) => s.mimeType && s.mimeType.includes('mp4') && s.url) || streams.find((s) => s.url);
+          if (best && best.url) return best.url;
+        } else {
+          const fmts = (data && Array.isArray(data.adaptiveFormats)) ? data.adaptiveFormats : [];
+          const best = fmts.find((f) => f.type && f.type.includes('audio/mp4') && f.url) || fmts.find((f) => f.type && f.type.startsWith('audio/') && f.url);
+          if (best && best.url) return best.url;
+        }
+        throw new Error('No audio');
+      }));
+      if (audioUrl && !audioUrl.includes('.m3u8')) {
+        streamUrlCache.set(cacheKey, { url: audioUrl, exp: Date.now() + 15 * 60 * 1000 });
+        return audioUrl;
+      }
+    } catch (_) {}
+  }
+
+  const cleanQ = [...new Set(String(fallbackQ || '').split(/\s+/).filter(Boolean))].join(' ');
+  if (cleanQ) {
+    try {
+      const out = await spawnYtDlpRaw([
+        '-f', 'bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http][ext=mp3]/bestaudio[protocol^=http]',
+        '-g',
+        '--no-warnings',
+        '--ignore-errors',
+        '--playlist-end', '2',
+        `scsearch2:${cleanQ}`
+      ], 10000);
+      const urlLine = out.trim().split(/\r?\n/).find((l) => /^https?:\/\//i.test(l) && !l.includes('.m3u8'));
+      if (urlLine) {
+        streamUrlCache.set(cacheKey, { url: urlLine.trim(), exp: Date.now() + 15 * 60 * 1000 });
+        return urlLine.trim();
+      }
+    } catch (_) {}
+  }
+  return '';
+}
+
+function proxyRemoteAudio(req, res, remoteUrl) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(remoteUrl);
+    const mod = u.protocol === 'http:' ? require('http') : https;
+    const headers = { 'User-Agent': 'Mozilla/5.0' };
+    if (req.headers.range) headers['Range'] = req.headers.range;
+    const up = mod.get(remoteUrl, { headers }, (r) => {
+      if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) {
+        r.resume();
+        return proxyRemoteAudio(req, res, r.headers.location).then(resolve, reject);
+      }
+      if (r.statusCode >= 400) {
+        r.resume();
+        return reject(new Error(`Upstream HTTP ${r.statusCode}`));
+      }
+      const outHeaders = {
+        'Content-Type': r.headers['content-type'] || 'audio/mpeg',
+        'Accept-Ranges': r.headers['accept-ranges'] || 'bytes',
+        'Access-Control-Allow-Origin': '*'
+      };
+      if (r.headers['content-length']) outHeaders['Content-Length'] = r.headers['content-length'];
+      if (r.headers['content-range']) outHeaders['Content-Range'] = r.headers['content-range'];
+      res.writeHead(r.statusCode || 200, outHeaders);
+      r.pipe(res);
+      r.on('end', resolve);
+      r.on('error', reject);
+    });
+    up.setTimeout(12000, () => up.destroy(new Error('Upstream timeout')));
+    up.on('error', reject);
+  });
+}
+
 function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
   const outPath = path.join(MEDIA_DIR, `stream_${cacheKey}.m4a`);
   const existing0 = findCachedStreamFile(cacheKey);
@@ -1143,6 +1232,21 @@ const server = http.createServer(async (req, res) => {
     try {
       const ytTarget = id === 'sp' && fallbackQ ? `ytsearch1:${fallbackQ}` : `https://www.youtube.com/watch?v=${id}`;
       const cacheKey = id === 'sp' ? crypto.createHash('md5').update(fallbackQ || id).digest('hex').slice(0, 12) : id;
+      const diskHit = findCachedStreamFile(cacheKey);
+      if (diskHit) {
+        const mime = diskHit.endsWith('.mp3') ? 'audio/mpeg' : (diskHit.endsWith('.ogg') ? 'audio/ogg' : (diskHit.endsWith('.webm') ? 'audio/webm' : 'audio/mp4'));
+        return serveFileWithRange(req, res, diskHit, mime);
+      }
+      // Streaming directo en tiempo real (sin esperar descarga completa ni ffmpeg en CPU)
+      const directUrl = await resolveDirectStreamUrl(cacheKey, ytTarget, fallbackQ);
+      if (directUrl) {
+        try {
+          await proxyRemoteAudio(req, res, directUrl);
+          return;
+        } catch (_) {
+          streamUrlCache.delete(cacheKey);
+        }
+      }
       const filePath = await ensureStreamCached(cacheKey, ytTarget, fallbackQ);
       const mime = filePath.endsWith('.mp3') ? 'audio/mpeg' : (filePath.endsWith('.ogg') ? 'audio/ogg' : (filePath.endsWith('.webm') ? 'audio/webm' : 'audio/mp4'));
       return serveFileWithRange(req, res, filePath, mime);
