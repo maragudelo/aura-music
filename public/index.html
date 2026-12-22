@@ -1144,7 +1144,7 @@
     </div>
   </div>
 
-  <audio id="audioEl" preload="metadata" playsinline x-webkit-airplay="allow" crossorigin="anonymous"></audio>
+  <audio id="audioEl" preload="metadata" playsinline x-webkit-airplay="allow"></audio>
 
   <script>
     const CACHE_NAME = 'mi-spotify-offline-v1';
@@ -1570,6 +1570,17 @@
       renderAll();
       restoreLastPlayed();
       handleDeepLink();
+      if ((state.library.tracks || []).some((t) => !t.thumbnail && !t.isLocalFile)) {
+        fetch(apiUrl('/api/covers/enrich'), { method: 'POST' })
+          .then((r) => r.json())
+          .then((d) => {
+            if (d.ok && d.updated > 0 && d.library) {
+              state.library = d.library;
+              localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
+              renderAll();
+            }
+          }).catch(() => {});
+      }
     }
 
     function restoreLastPlayed() {
@@ -2811,8 +2822,10 @@
       const f = e.target.files?.[0];
       if (!f) return;
       const dest = $('spotifyLikesDest')?.value || 'new';
-      $('spotifyLikesModalMsg').textContent = 'Importando CSV...';
-      $('spotifyImportMsg').textContent = 'Importando CSV...';
+      const rawName = String(f.name || '').replace(/\.csv$/i, '').replace(/[_-]+/g, ' ').trim();
+      const autoPlName = (!rawName || /^liked\s*songs?$/i.test(rawName)) ? 'Me Gusta (Spotify)' : rawName;
+      $('spotifyLikesModalMsg').textContent = `Importando "${autoPlName}"...`;
+      $('spotifyImportMsg').textContent = `Importando "${autoPlName}"...`;
       try {
         const csvText = await f.text();
         const res = await fetch(apiUrl('/api/import-spotify-csv'), {
@@ -2821,7 +2834,7 @@
           body: JSON.stringify({
             csvText,
             targetPlaylistId: dest === 'fav' ? 'fav' : '',
-            playlistName: 'Me Gusta (Spotify)'
+            playlistName: autoPlName
           })
         });
         const data = await res.json();
@@ -2830,6 +2843,7 @@
         localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
         $('spotifyLikesModalMsg').textContent = `¡Listo! "${data.playlistName}" migrada (${data.count} canciones).`;
         $('spotifyImportMsg').textContent = `"${data.playlistName}" migrada (${data.count} canciones).`;
+        e.target.value = '';
         renderAll();
       } catch (err) {
         $('spotifyLikesModalMsg').textContent = 'Error: ' + err.message;

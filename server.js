@@ -1067,19 +1067,41 @@ const server = http.createServer(async (req, res) => {
       lib.playlists.unshift(pl);
     }
 
+    // Buscar carátulas oficiales cuadradas en paralelo para las primeras 25 pistas importadas
+    const coverTargets = itemsToAdd.slice(0, 25);
+    await Promise.all(coverTargets.map(async (item) => {
+      item.thumbnail = await fetchOfficialCover(item.title, item.artist);
+    }));
+
     for (const item of itemsToAdd) {
       const trackId = 'sp_' + crypto.createHash('md5').update(item.title + item.artist).digest('hex').slice(0, 12);
-      if (!lib.tracks.some((t) => t.trackId === trackId)) {
+      const ex = lib.tracks.find((t) => t.trackId === trackId);
+      if (!ex) {
         lib.tracks.push({
-          trackId, id: 'sp', mode: 'audio', title: item.title, artist: item.artist, thumbnail: '',
+          trackId, id: 'sp', mode: 'audio', title: item.title, artist: item.artist, thumbnail: item.thumbnail || '',
           sizeMB: 'Stream', mediaUrl: `/api/stream?id=sp&q=${encodeURIComponent(item.title + ' ' + item.artist)}`,
           isStream: true, addedAt: new Date().toISOString()
         });
+      } else if (!ex.thumbnail && item.thumbnail) {
+        ex.thumbnail = item.thumbnail;
       }
       if (!pl.trackIds.includes(trackId)) pl.trackIds.push(trackId);
     }
     saveLibrary(lib, reqUser);
     return sendJson(res, 200, { ok: true, playlistName: pl.name, count: itemsToAdd.length, library: lib });
+  }
+
+  // 1d-d) Rellenar carátulas oficiales faltantes en la biblioteca del usuario
+  if (pathname === '/api/covers/enrich' && req.method === 'POST') {
+    const lib = loadLibrary(reqUser);
+    const missing = (lib.tracks || []).filter((t) => !t.thumbnail && !t.isLocalFile).slice(0, 20);
+    let updated = 0;
+    await Promise.all(missing.map(async (t) => {
+      const art = await fetchOfficialCover(t.title, t.artist);
+      if (art) { t.thumbnail = art; updated++; }
+    }));
+    if (updated > 0) saveLibrary(lib, reqUser);
+    return sendJson(res, 200, { ok: true, updated, library: lib });
   }
 
   // 1e) Stream directo compatible 100% con iPhone Safari (Range 206 sin 403)
@@ -1109,7 +1131,7 @@ const server = http.createServer(async (req, res) => {
     const limit = Math.min(60, Math.max(10, Number(urlObj.searchParams.get('limit') || 40)));
     if (!q) return sendJson(res, 400, { error: 'Falta búsqueda' });
     const isUrl = /^https?:\/\//i.test(q);
-    const searchWindow = offset + limit <= 50 ? 50 : Math.min(200, offset + limit + 20);
+    const searchWindow = offset + limit <= 40 ? 40 : Math.min(200, offset + limit + 20);
     const target = isUrl ? q : `ytsearch${searchWindow}:${q}`;
     try {
       const args = [
@@ -1121,7 +1143,7 @@ const server = http.createServer(async (req, res) => {
         args.push('--playlist-start', String(offset + 1), '--playlist-end', String(offset + limit));
       }
       args.push(target);
-      const out = await spawnYtDlpRaw(args, 25000);
+      const out = await spawnYtDlpRaw(args, 18000);
       const items = out
         .trim()
         .split(/\r?\n/)
@@ -1146,8 +1168,24 @@ const server = http.createServer(async (req, res) => {
         const off = await fetchOfficialCover(it.title, it.artist);
         if (off) it.thumbnail = off;
       }));
-      return sendJson(res, 200, { items });
+      if (items.length) return sendJson(res, 200, { items });
+      throw new Error('Sin resultados en yt-dlp');
     } catch (err) {
+      // Respaldo instantáneo (<300ms) para que el buscador NUNCA se quede sin cargar
+      if (!isUrl) {
+        try {
+          const itunes = await fetchHttpsJson(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=${limit}&offset=${offset}`, 4000);
+          const rows = (itunes && Array.isArray(itunes.results) ? itunes.results : []).map((r) => ({
+            id: 'sp',
+            title: r.trackName || 'Sin título',
+            artist: r.artistName || 'Artista',
+            duration: Math.round((r.trackTimeMillis || 0) / 1000),
+            thumbnail: r.artworkUrl100 ? String(r.artworkUrl100).replace('100x100bb', '600x600bb') : '',
+            url: ''
+          }));
+          if (rows.length) return sendJson(res, 200, { items: rows });
+        } catch (_) {}
+      }
       const msg = /not a bot|cookies/i.test(err.message)
         ? 'YouTube pidió verificación de sesión: agrega cookies.txt en la carpeta mi-spotify-app.'
         : err.message;
