@@ -438,7 +438,7 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
         '--no-warnings',
         '-o', outPath,
         targetUrl
-      ], 6000);
+      ], process.env.RENDER ? 4000 : 12000);
       const hit1 = findCachedStreamFile(cacheKey);
       if (hit1) return hit1;
     } catch (e1) { console.error('[Capa1]', e1.message); }
@@ -467,18 +467,19 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
           '--no-warnings',
           '-o', outPath,
           `ytsearch3:${cleanQ} official audio`
-        ], 6000);
+        ], process.env.RENDER ? 4000 : 10000);
         const hit3 = findCachedStreamFile(cacheKey);
         if (hit3) return hit3;
       } catch (e3) { console.error('[Capa3]', e3.message); }
       cleanPartial();
 
-      // Capa 4: Respaldo automático en la nube para que sí suene con PC apagado
+      // Capa 4: Respaldo completo en la nube (salta previews de 29s con duration > 45)
       try {
         await spawnYtDlpRaw([
           '-f', 'bestaudio',
           '--extract-audio',
           '--audio-format', 'm4a',
+          '--match-filter', 'duration > 45',
           '--max-downloads', '1',
           '--ignore-errors',
           '--no-warnings',
@@ -1293,40 +1294,51 @@ const server = http.createServer(async (req, res) => {
     const artist = String(body.artist || 'YouTube');
     const officialArt = await fetchOfficialCover(title, artist);
     const thumbnail = officialArt || String(body.thumbnail || '');
-    const videoUrl = body.url || `https://www.youtube.com/watch?v=${id}`;
+    const fallbackQ = cleanQueryText(`${title} ${artist}`);
+    const cacheKey = id === 'sp' ? crypto.createHash('md5').update(fallbackQ || title).digest('hex').slice(0, 12) : id;
+    const ytTarget = body.url || (id === 'sp' ? `ytsearch1:${fallbackQ}` : `https://www.youtube.com/watch?v=${id}`);
 
     if (!id) return sendJson(res, 400, { error: 'ID inválido' });
 
     const ext = mode === 'video' ? 'mp4' : 'm4a';
-    const fileName = mode === 'audio' && quality === 'eco' ? `${id}_eco.m4a` : `${id}_${mode}.${ext}`;
+    const fileName = mode === 'audio' && quality === 'eco' ? `${cacheKey}_eco.m4a` : `${cacheKey}_${mode}.${ext}`;
     const outPath = path.join(MEDIA_DIR, fileName);
 
     try {
       if (!fs.existsSync(outPath)) {
         if (mode === 'audio') {
           const bitrate = quality === 'eco' ? '64k' : '256k';
-          await runYtDlp([
-            '-f', 'bestaudio/best',
-            '-x', '--audio-format', 'm4a',
-            '--postprocessor-args', `ffmpeg:-b:a ${bitrate} -ar 44100 -ac 2`,
-            '-o', outPath,
-            '--no-playlist', '--no-warnings',
-            videoUrl,
-          ]);
+          const srcFile = await ensureStreamCached(cacheKey, ytTarget, fallbackQ);
+          await new Promise((resolve, reject) => {
+            const p = spawn('ffmpeg', [
+              '-y', '-loglevel', 'error',
+              '-i', srcFile,
+              '-vn', '-c:a', 'aac', '-b:a', bitrate, '-ar', '44100', '-ac', '2',
+              '-movflags', '+faststart',
+              outPath
+            ], { windowsHide: true });
+            let err = '';
+            p.stderr.on('data', (d) => { err += d.toString(); });
+            p.on('close', (code) => {
+              if (code === 0 && fs.existsSync(outPath)) resolve();
+              else reject(new Error(err || `ffmpeg exit ${code}`));
+            });
+            p.on('error', reject);
+          });
         } else {
           await runYtDlp([
             '-f', 'bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best[height<=480]',
             '--merge-output-format', 'mp4',
             '-o', outPath,
             '--no-playlist', '--no-warnings',
-            videoUrl,
-          ]);
+            ytTarget,
+          ], 45000);
         }
       }
 
       const sizeBytes = fs.existsSync(outPath) ? fs.statSync(outPath).size : 0;
       const lib = loadLibrary(reqUser);
-      const trackId = `${id}_${mode}`;
+      const trackId = `${cacheKey}_${mode}`;
       const existing = lib.tracks.find((t) => t.trackId === trackId);
       const track = {
         trackId,
