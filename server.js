@@ -143,18 +143,18 @@ async function runYtDlp(args) {
   try {
     return await spawnYtDlpRaw(withCookies);
   } catch (err) {
-    if (!/not a bot|cookies|sign in|confirm you|403/i.test(err.message || '')) {
+    if (!/not a bot|cookies|sign in|confirm you|403|available|blocked|age/i.test(err.message || '')) {
       throw err;
     }
-    // 1) Intentar renovar cookies.txt automáticamente desde Edge/Firefox/Brave/Chrome
+    // 1) Intentar renovar cookies.txt automáticamente desde Edge/Firefox/Brave/Chrome (en PC local)
     const refreshed = await autoRefreshYouTubeCookies();
     if (refreshed && fs.existsSync(COOKIES_FILE)) {
       try {
         return await spawnYtDlpRaw(['--cookies', COOKIES_FILE, ...baseArgs]);
       } catch (_) {}
     }
-    // 2) Fallback sin cookies usando cliente Android/iOS (evita cookies vencidas en IP residencial)
-    return await spawnYtDlpRaw(['--extractor-args', 'youtube:player_client=android,ios', ...baseArgs]);
+    // 2) Fallback sin cookies usando clientes tv/web_embedded/mweb (funcionan sin PO token)
+    return await spawnYtDlpRaw(['--extractor-args', 'youtube:player_client=tv,web_embedded,mweb', ...baseArgs]);
   }
 }
 
@@ -231,12 +231,67 @@ const streamLocks = new Map();
 
 const jamRooms = new Map();
 
+function downloadStreamWithFfmpeg(audioUrl, outPath) {
+  return new Promise((resolve, reject) => {
+    const p = spawn('ffmpeg', [
+      '-y', '-loglevel', 'error',
+      '-i', audioUrl,
+      '-vn', '-c:a', 'aac', '-b:a', '128k',
+      '-movflags', '+faststart',
+      outPath
+    ], { windowsHide: true });
+    let err = '';
+    p.stderr.on('data', (d) => { err += d.toString(); });
+    p.on('close', (code) => {
+      if (code === 0 && fs.existsSync(outPath) && fs.statSync(outPath).size > 10000) resolve(outPath);
+      else reject(new Error(err || `ffmpeg exit ${code}`));
+    });
+    p.on('error', reject);
+  });
+}
+
+async function tryPipedOrInvidiousAudio(ytId, outPath) {
+  if (!ytId || ytId.length !== 11) return false;
+  const pipedBases = [
+    'https://pipedapi.kavin.rocks',
+    'https://pipedapi.adminforge.de',
+    'https://api.piped.private.coffee'
+  ];
+  for (const base of pipedBases) {
+    try {
+      const data = await fetchHttpsJson(`${base}/streams/${ytId}`);
+      const streams = (data && Array.isArray(data.audioStreams)) ? data.audioStreams : [];
+      const best = streams.find((s) => s.mimeType && s.mimeType.includes('mp4') && s.url) || streams.find((s) => s.url);
+      if (best && best.url) {
+        await downloadStreamWithFfmpeg(best.url, outPath);
+        return true;
+      }
+    } catch (_) {}
+  }
+  const invBases = [
+    'https://inv.nadeko.net',
+    'https://invidious.nerdvpn.de'
+  ];
+  for (const base of invBases) {
+    try {
+      const data = await fetchHttpsJson(`${base}/api/v1/videos/${ytId}`);
+      const fmts = (data && Array.isArray(data.adaptiveFormats)) ? data.adaptiveFormats : [];
+      const best = fmts.find((f) => f.type && f.type.includes('audio/mp4') && f.url) || fmts.find((f) => f.type && f.type.startsWith('audio/') && f.url);
+      if (best && best.url) {
+        await downloadStreamWithFfmpeg(best.url, outPath);
+        return true;
+      }
+    } catch (_) {}
+  }
+  return false;
+}
+
 function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
   const outPath = path.join(MEDIA_DIR, `stream_${cacheKey}.m4a`);
-  if (fs.existsSync(outPath) && fs.statSync(outPath).size > 10000) {
-    return Promise.resolve(outPath);
-  }
+  const validFile = () => fs.existsSync(outPath) && fs.statSync(outPath).size > 10000;
+  if (validFile()) return Promise.resolve(outPath);
   if (streamLocks.has(cacheKey)) return streamLocks.get(cacheKey);
+  const cleanPartial = () => { try { if (fs.existsSync(outPath) && fs.statSync(outPath).size <= 10000) fs.unlinkSync(outPath); } catch (_) {} };
   const p = (async () => {
     try {
       await runYtDlp([
@@ -246,24 +301,53 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
         '-o', outPath,
         targetUrl
       ]);
-      return outPath;
-    } catch (ytErr) {
-      if (fallbackQ) {
-        await runYtDlp([
-          '-f', 'bestaudio',
-          '--extract-audio',
-          '--audio-format', 'm4a',
+      if (validFile()) return outPath;
+    } catch (_) {}
+    cleanPartial();
+
+    // Capa 2: Piped / Invidious (sin cookies en servidores en la nube)
+    const ytMatch = /(?:v=|\/)([a-zA-Z0-9_-]{11})(?:[&?]|$)/.exec(String(targetUrl || ''));
+    const ytId = ytMatch ? ytMatch[1] : (cacheKey && cacheKey.length === 11 ? cacheKey : '');
+    if (ytId) {
+      const okPiped = await tryPipedOrInvidiousAudio(ytId, outPath);
+      if (okPiped && validFile()) return outPath;
+      cleanPartial();
+    }
+
+    // Capa 3: Versión alternativa en YouTube (audio/lyric)
+    if (fallbackQ) {
+      try {
+        await spawnYtDlpRaw([
+          '--js-runtimes', 'node',
+          '--extractor-args', 'youtube:player_client=tv,web_embedded,mweb',
+          '-f', 'bestaudio[ext=m4a]/bestaudio',
+          '--max-downloads', '1',
+          '--ignore-errors',
           '--no-warnings',
           '-o', outPath,
-          `scsearch1:${fallbackQ}`
+          `ytsearch3:${fallbackQ} audio`
         ]);
-        return outPath;
-      }
-      throw ytErr;
-    } finally {
-      streamLocks.delete(cacheKey);
+        if (validFile()) return outPath;
+      } catch (_) {}
+      cleanPartial();
+
+      // Capa 4: SoundCloud saltando pistas con DRM
+      await spawnYtDlpRaw([
+        '-f', 'bestaudio',
+        '--extract-audio',
+        '--audio-format', 'm4a',
+        '--max-downloads', '1',
+        '--ignore-errors',
+        '--no-warnings',
+        '-o', outPath,
+        `scsearch5:${fallbackQ}`
+      ]);
+      if (validFile()) return outPath;
     }
-  })();
+    throw new Error('No se pudo obtener el audio desde YouTube ni respaldos.');
+  })().finally(() => {
+    streamLocks.delete(cacheKey);
+  });
   streamLocks.set(cacheKey, p);
   return p;
 }

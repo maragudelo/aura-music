@@ -2047,7 +2047,7 @@
 
     audioEl.addEventListener('error', () => {
       updatePlayIcons(false);
-      $('miniSub').textContent = 'Error cargando pista — revisa cookies.txt en Ajustes';
+      $('miniSub').textContent = 'No se pudo cargar esta pista — intenta otra';
     });
     audioEl.addEventListener('ended', async () => {
       if (state.currentIndex + 1 < state.queue.length) {
