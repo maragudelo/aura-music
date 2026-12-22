@@ -1119,6 +1119,34 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // 2a-bis) Autocompletado en vivo estilo Spotify/YouTube (5 sugerencias + artista/playlists)
+  if (pathname === '/api/suggest' && req.method === 'GET') {
+    const q = (urlObj.searchParams.get('q') || '').trim();
+    if (!q || q.length < 2) return sendJson(res, 200, { queries: [], items: [] });
+    try {
+      const raw = await new Promise((resolve, reject) => {
+        const u = `https://suggestqueries-clients6.youtube.com/complete/search?client=firefox&ds=yt&q=${encodeURIComponent(q)}`;
+        const r = https.get(u, { headers: { 'User-Agent': 'Mozilla/5.0' } }, (resp) => {
+          let d = ''; resp.on('data', (c) => d += c); resp.on('end', () => resolve(d));
+        });
+        r.setTimeout(2500, () => r.destroy(new Error('Timeout')));
+        r.on('error', reject);
+      });
+      const parsed = JSON.parse(raw || '[]');
+      const list = Array.isArray(parsed[1]) ? parsed[1].map((x) => String(x || '').trim()).filter(Boolean) : [];
+      const queries = list.slice(0, 5);
+      const lead = queries[0] || q;
+      const items = [
+        { kind: 'Artista', label: lead, q: `${lead} top songs` },
+        { kind: 'Playlist', label: `Mix: ${lead}`, q: `${lead} playlist mix` },
+        { kind: 'Playlist', label: `Lo mejor de ${q}`, q: `${q} mejores exitos playlist` }
+      ];
+      return sendJson(res, 200, { queries, items });
+    } catch (_) {
+      return sendJson(res, 200, { queries: [], items: [] });
+    }
+  }
+
   // 2b) Radio de Canción (Mix oficial de YouTube RD<id> estilo Spotify Radio)
   if (pathname === '/api/radio' && req.method === 'GET') {
     let id = String(urlObj.searchParams.get('id') || '').replace(/[^a-zA-Z0-9_-]/g, '');

@@ -764,9 +764,12 @@
       <div class="section-head">
         <h1 class="section-title">Descubrir Sin Anuncios</h1>
       </div>
-      <div class="search-bar">
-        <input id="searchInput" type="text" placeholder="Artista, canción o enlace de YouTube..." />
-        <button class="btn-gold" id="searchBtn" style="padding:8px 16px;">Buscar</button>
+      <div style="position:relative;">
+        <div class="search-bar">
+          <input id="searchInput" type="text" autocomplete="off" placeholder="Artista, canción o enlace de YouTube..." />
+          <button class="btn-gold" id="searchBtn" style="padding:8px 16px;">Buscar</button>
+        </div>
+        <div id="searchSuggestBox" class="hidden" style="position:absolute;left:0;right:0;top:100%;margin-top:-6px;z-index:45;background:#170C10;border:1px solid rgba(212,175,106,0.32);border-radius:16px;padding:8px;box-shadow:0 16px 36px rgba(0,0,0,0.65);display:grid;gap:4px;"></div>
       </div>
       <div id="genreChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"></div>
       <div class="search-bar" style="padding:4px 14px;margin-bottom:10px;">
@@ -2180,9 +2183,79 @@
       }, { rootMargin: '250px' });
       obs.observe($('searchSentinel'));
     }
-    $('searchBtn').onclick = () => doSearch(false);
+    $('searchBtn').onclick = () => { if ($('searchSuggestBox')) $('searchSuggestBox').classList.add('hidden'); doSearch(false); };
     if ($('loadMoreSearchBtn')) $('loadMoreSearchBtn').onclick = () => doSearch(true);
-    $('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(false); });
+    $('searchInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        if ($('searchSuggestBox')) $('searchSuggestBox').classList.add('hidden');
+        doSearch(false);
+      }
+    });
+
+    // Live search autocomplete (5 query suggestions + artist/playlists)
+    let suggestTimer = null;
+    $('searchInput').addEventListener('input', () => {
+      const val = $('searchInput').value.trim();
+      const box = $('searchSuggestBox');
+      if (!box) return;
+      if (val.length < 2 || /^https?:\/\//i.test(val)) {
+        box.classList.add('hidden');
+        return;
+      }
+      clearTimeout(suggestTimer);
+      suggestTimer = setTimeout(async () => {
+        try {
+          const r = await fetch(apiUrl(`/api/suggest?q=${encodeURIComponent(val)}`));
+          const d = await r.json();
+          const qs = (d.queries || []).slice(0, 5);
+          const libPls = (state.library.playlists || [])
+            .filter((p) => p.name && p.name.toLowerCase().includes(val.toLowerCase()))
+            .slice(0, 2)
+            .map((p) => ({ kind: 'Tu Playlist', label: p.name, plId: p.id }));
+          const extras = [...libPls, ...(d.items || [])];
+          if (!qs.length && !extras.length) { box.classList.add('hidden'); return; }
+          box.innerHTML = '';
+          qs.forEach((txt) => {
+            const btn = document.createElement('button');
+            btn.className = 'btn-glass';
+            btn.style.cssText = 'text-align:left;padding:8px 10px;border:none;background:transparent;display:flex;align-items:center;gap:8px;font-size:0.84rem;border-radius:10px;';
+            btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#D4AF6A" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>${esc(txt)}</span>`;
+            btn.onclick = () => {
+              $('searchInput').value = txt;
+              box.classList.add('hidden');
+              doSearch(false);
+            };
+            box.appendChild(btn);
+          });
+          if (extras.length) {
+            const div = document.createElement('div');
+            div.style.cssText = 'border-top:1px solid var(--border);margin:4px 0 2px;padding-top:6px;display:grid;gap:4px;';
+            extras.forEach((it) => {
+              const btn = document.createElement('button');
+              btn.className = 'btn-glass';
+              btn.style.cssText = 'text-align:left;padding:7px 10px;border:none;background:rgba(255,255,255,0.03);display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:0.8rem;border-radius:10px;';
+              btn.innerHTML = `<span>${esc(it.label)}</span><span style="color:var(--gold);font-size:0.7rem;">${esc(it.kind)}</span>`;
+              btn.onclick = () => {
+                box.classList.add('hidden');
+                if (it.plId) {
+                  switchTab('playlists');
+                } else {
+                  $('searchInput').value = it.q || it.label;
+                  doSearch(false);
+                }
+              };
+              div.appendChild(btn);
+            });
+            box.appendChild(div);
+          }
+          box.classList.remove('hidden');
+        } catch (_) {}
+      }, 180);
+    });
+    document.addEventListener('click', (e) => {
+      const box = $('searchSuggestBox');
+      if (box && !box.contains(e.target) && e.target !== $('searchInput')) box.classList.add('hidden');
+    });
 
     function openDownloadModal(item) {
       state.pendingItem = item;
