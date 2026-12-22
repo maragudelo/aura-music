@@ -77,7 +77,8 @@ function getLocalIP() {
 
 function runYtDlp(args) {
   return new Promise((resolve, reject) => {
-    const finalArgs = fs.existsSync(COOKIES_FILE) ? ['--cookies', COOKIES_FILE, ...args] : [...args];
+    const baseArgs = ['--js-runtimes', 'node', ...args];
+    const finalArgs = fs.existsSync(COOKIES_FILE) ? ['--cookies', COOKIES_FILE, ...baseArgs] : baseArgs;
     const p = spawn('yt-dlp', finalArgs, { windowsHide: true });
     let out = '';
     let err = '';
