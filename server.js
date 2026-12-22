@@ -46,8 +46,50 @@ function loadLibrary(user) {
   return { tracks: [], playlists: [{ id: 'fav', name: 'Favoritas', trackIds: [] }] };
 }
 
+const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
+const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
+
+async function upstashCmd(cmdArr) {
+  if (!UPSTASH_URL || !UPSTASH_TOKEN) return null;
+  try {
+    const r = await fetch(UPSTASH_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${UPSTASH_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(cmdArr)
+    });
+    return await r.json();
+  } catch (_) { return null; }
+}
+
+async function hydrateFromUpstash() {
+  if (!UPSTASH_URL || !UPSTASH_TOKEN) return;
+  try {
+    const res = await upstashCmd(['HGETALL', 'aura:files']);
+    const arr = res && Array.isArray(res.result) ? res.result : [];
+    for (let i = 0; i < arr.length; i += 2) {
+      const name = path.basename(String(arr[i] || ''));
+      const val = arr[i + 1];
+      if (name && val && name.endsWith('.json')) {
+        fs.writeFileSync(path.join(ROOT, name), val, 'utf8');
+      }
+    }
+    if (arr.length) console.log(`[AURA] Restaurados ${arr.length / 2} archivos desde Upstash Cloud.`);
+  } catch (_) {}
+}
+hydrateFromUpstash();
+
+function syncFileToUpstash(filePath, jsonStr) {
+  if (!UPSTASH_URL || !UPSTASH_TOKEN) return;
+  const name = path.basename(filePath);
+  if (name === 'sessions.json' || name === 'auth_config.json') return;
+  upstashCmd(['HSET', 'aura:files', name, jsonStr]).catch(() => {});
+}
+
 function saveLibrary(lib, user) {
-  fs.writeFileSync(getLibraryFile(user), JSON.stringify(lib, null, 2), 'utf8');
+  const file = getLibraryFile(user);
+  const jsonStr = JSON.stringify(lib, null, 2);
+  fs.writeFileSync(file, jsonStr, 'utf8');
+  syncFileToUpstash(file, jsonStr);
 }
 
 function loadJsonFile(file, fallback) {
@@ -58,7 +100,9 @@ function loadJsonFile(file, fallback) {
 }
 
 function saveJsonFile(file, obj) {
-  fs.writeFileSync(file, JSON.stringify(obj, null, 2), 'utf8');
+  const jsonStr = JSON.stringify(obj, null, 2);
+  fs.writeFileSync(file, jsonStr, 'utf8');
+  syncFileToUpstash(file, jsonStr);
 }
 
 function hashPassword(password, salt) {
@@ -1223,6 +1267,25 @@ const server = http.createServer(async (req, res) => {
         pl.trackIds = pl.trackIds.filter((id) => id !== body.trackId);
         saveLibrary(lib, reqUser);
       }
+    } else if (body.action === 'sync' && body.library && Array.isArray(body.library.playlists)) {
+      const inc = body.library;
+      const mergedTracks = [...(lib.tracks || [])];
+      for (const t of (inc.tracks || [])) {
+        if (t && t.trackId && !mergedTracks.some((x) => x.trackId === t.trackId)) mergedTracks.push(t);
+      }
+      const mergedPlaylists = [...(lib.playlists || [])];
+      for (const p of inc.playlists) {
+        if (!p || !p.id) continue;
+        const ex = mergedPlaylists.find((x) => x.id === p.id);
+        if (ex) {
+          ex.trackIds = [...new Set([...(ex.trackIds || []), ...(p.trackIds || [])])];
+        } else {
+          mergedPlaylists.push(p);
+        }
+      }
+      lib.tracks = mergedTracks;
+      lib.playlists = mergedPlaylists;
+      saveLibrary(lib, reqUser);
     }
     return sendJson(res, 200, { ok: true, library: lib });
   }

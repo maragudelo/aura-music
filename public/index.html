@@ -1529,15 +1529,27 @@
 
     async function loadServerInfo() {
       try { state.localTracks = JSON.parse(localStorage.getItem(LS_LOCAL_TRACKS) || '[]'); } catch {}
+      let cached = null;
+      try { cached = JSON.parse(localStorage.getItem(lsLibKey()) || 'null'); } catch {}
       try {
         const res = await fetch(apiUrl('/api/info'));
         const data = await res.json();
-        state.library = data.library || state.library;
+        const srv = data.library;
+        const srvEmpty = !srv || (!(srv.tracks || []).length && (srv.playlists || []).every((p) => !p.trackIds || !p.trackIds.length));
+        const cachedHasData = cached && ((cached.tracks || []).length > 0 || (cached.playlists || []).length > 1 || (cached.playlists || []).some((p) => p.trackIds && p.trackIds.length));
+        if (srvEmpty && cachedHasData) {
+          state.library = cached;
+          fetch(apiUrl('/api/playlists'), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'sync', library: cached })
+          }).catch(() => {});
+        } else {
+          state.library = srv || cached || state.library;
+        }
         localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
         $('serverPill').textContent = 'En línea';
       } catch {
-        const cached = localStorage.getItem(lsLibKey());
-        if (cached) state.library = JSON.parse(cached);
+        if (cached) state.library = cached;
         $('serverPill').textContent = 'Modo Offline';
       }
       renderAll();
@@ -2279,7 +2291,26 @@
         const myIdEl = $('mySocialId');
         if (myIdEl) myIdEl.textContent = friendsData.myUsername || friendsData.myDisplayName || 'Invitado';
 
-        const friends = friendsData.friends || [];
+        let friends = friendsData.friends || [];
+        const fKey = 'mi_spotify_friends_v1_' + state.userProfile;
+        if (friends.length) {
+          localStorage.setItem(fKey, JSON.stringify(friends));
+        } else {
+          try {
+            const cachedF = JSON.parse(localStorage.getItem(fKey) || '[]');
+            if (cachedF.length) {
+              friends = cachedF;
+              cachedF.forEach((cf) => {
+                if (cf.username) {
+                  fetch(apiUrl('/api/social/friends'), {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: cf.username })
+                  }).catch(() => {});
+                }
+              });
+            }
+          } catch (_) {}
+        }
         const allProfiles = (profData.profiles || []).filter((p) => p.id !== friendsData.myId);
         const contactPool = friends.length ? friends : allProfiles;
 
