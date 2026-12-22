@@ -1140,6 +1140,12 @@
         <option value="eco">Super Ligera (~1.5 MB · Menos que Spotify)</option>
         <option value="hi">Alta Fidelidad (256 kbps AAC · Estilo Apple Music)</option>
       </select>
+      <p style="margin:6px 0 0;font-size:0.82rem;color:var(--muted);">Guardar automáticamente offline al escuchar:</p>
+      <select id="autoOfflineSelect" style="background:#0A0809;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);">
+        <option value="1">Activado (Recomendado · Carga instantánea)</option>
+        <option value="0">Desactivado (Ahorrar almacenamiento)</option>
+      </select>
+      <button class="btn-glass" id="clearOfflineCacheBtn" style="font-size:0.8rem;color:#F87171;">Liberar todo el almacenamiento Offline</button>
       <div id="settingsMsg" style="font-size:0.78rem;color:var(--gold);"></div>
     </div>
   </div>
@@ -2080,6 +2086,12 @@
       } catch (_) {}
       renderLibrary();
       loadLyricsForTrack(track);
+      if (!track.isLocalFile && track.mediaUrl && !state.offlineUrls.has(track.mediaUrl) && localStorage.getItem('mi_spotify_auto_offline') !== '0') {
+        const targetUrl = track.mediaUrl;
+        setTimeout(() => {
+          cacheMediaUrl(targetUrl).then(() => renderAll()).catch(() => {});
+        }, 1200);
+      }
       [list[idx + 1], list[idx + 2]].forEach((nextTr) => {
         if (nextTr && nextTr.isStream) {
           fetch(apiUrl('/api/prefetch'), {
@@ -3046,6 +3058,7 @@
     $('openSettingsBtn').onclick = () => {
       $('settingsNameInput').value = (state.currentUser && state.currentUser.displayName) || localStorage.getItem('mi_spotify_display_name_' + state.userProfile) || '';
       $('audioQualitySelect').value = localStorage.getItem('mi_spotify_quality') || 'eco';
+      if ($('autoOfflineSelect')) $('autoOfflineSelect').value = localStorage.getItem('mi_spotify_auto_offline') === '0' ? '0' : '1';
       $('settingsMsg').textContent = '';
       $('settingsModal').classList.add('open');
     };
@@ -3054,6 +3067,21 @@
       localStorage.setItem('mi_spotify_quality', e.target.value);
       $('settingsMsg').textContent = 'Calidad guardada.';
     };
+    if ($('autoOfflineSelect')) {
+      $('autoOfflineSelect').onchange = (e) => {
+        localStorage.setItem('mi_spotify_auto_offline', e.target.value);
+        $('settingsMsg').textContent = e.target.value === '1' ? 'Auto-offline activado.' : 'Auto-offline desactivado.';
+      };
+    }
+    if ($('clearOfflineCacheBtn')) {
+      $('clearOfflineCacheBtn').onclick = async () => {
+        if ('caches' in window) await caches.delete(CACHE_NAME).catch(() => {});
+        state.offlineUrls.clear();
+        localStorage.setItem(LS_OFFLINE, '[]');
+        renderAll();
+        $('settingsMsg').textContent = 'Almacenamiento offline liberado (tus playlists siguen intactas).';
+      };
+    }
     $('settingsSaveNameBtn').onclick = async () => {
       const displayName = $('settingsNameInput').value.trim();
       if (!displayName) return;
