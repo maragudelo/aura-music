@@ -123,9 +123,22 @@ function makeAuthToken(userObj) {
   return `v2.${payload}.${sig}`;
 }
 
-function getAuthUser(req, urlObj) {
+function extractToken(req, urlObj) {
   const auth = req.headers['authorization'] || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : (urlObj.searchParams.get('token') || '');
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  const qTok = urlObj.searchParams.get('token') || '';
+  if (qTok) return qTok;
+  const cookieHdr = req.headers['cookie'] || '';
+  const m = /(?:^|;\s*)aura_token=([^;]+)/.exec(cookieHdr);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+function setAuthCookie(res, token) {
+  res.setHeader('Set-Cookie', `aura_token=${encodeURIComponent(token)}; Path=/; Max-Age=31536000; SameSite=Lax`);
+}
+
+function getAuthUser(req, urlObj) {
+  const token = extractToken(req, urlObj);
   if (!token) return null;
   if (token.startsWith('v2.')) {
     const parts = token.split('.');
@@ -723,6 +736,7 @@ const server = http.createServer(async (req, res) => {
         saveJsonFile(USERS_FILE, users);
       }
       const token = makeAuthToken(found);
+      setAuthCookie(res, token);
       return sendJson(res, 200, {
         ok: true,
         token,
@@ -750,15 +764,24 @@ const server = http.createServer(async (req, res) => {
       u.displayName = displayName;
       saveJsonFile(USERS_FILE, users);
       const userOut = { id: u.id, username: u.username, displayName: u.displayName, color: u.color };
-      return sendJson(res, 200, { ok: true, token: makeAuthToken(userOut), user: userOut });
+      const newTok = makeAuthToken(userOut);
+      setAuthCookie(res, newTok);
+      return sendJson(res, 200, { ok: true, token: newTok, user: userOut });
     }
     return sendJson(res, 404, { error: 'Usuario no encontrado.' });
   }
 
+  if (pathname === '/api/auth/logout' && req.method === 'POST') {
+    res.setHeader('Set-Cookie', 'aura_token=; Path=/; Max-Age=0; SameSite=Lax');
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (pathname === '/api/auth/me' && req.method === 'GET') {
     if (!authUser) return sendJson(res, 200, { authenticated: false });
+    const tok = extractToken(req, urlObj) || makeAuthToken(authUser);
     return sendJson(res, 200, {
       authenticated: true,
+      token: tok,
       user: { id: authUser.id, username: authUser.username, displayName: authUser.displayName, color: authUser.color }
     });
   }
@@ -793,6 +816,7 @@ const server = http.createServer(async (req, res) => {
     users.push(newUser);
     saveJsonFile(USERS_FILE, users);
     const token = makeAuthToken(newUser);
+    setAuthCookie(res, token);
     return sendJson(res, 200, {
       ok: true,
       token,
@@ -811,6 +835,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 401, { error: 'Usuario o contraseña incorrectos.' });
     }
     const token = makeAuthToken(found);
+    setAuthCookie(res, token);
     return sendJson(res, 200, {
       ok: true,
       token,

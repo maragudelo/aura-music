@@ -1156,6 +1156,7 @@
     const LS_LYRICS = 'mi_spotify_lyrics_cache_v1';
     const LS_USER = 'mi_spotify_user_v1';
     const LS_TOKEN = 'mi_spotify_token_v1';
+    const LS_USER_OBJ = 'mi_spotify_user_obj_v1';
 
     const $ = (id) => document.getElementById(id);
     const audioEl = $('audioEl');
@@ -1164,7 +1165,7 @@
 
     let state = {
       token: localStorage.getItem(LS_TOKEN) || '',
-      currentUser: null,
+      currentUser: (() => { try { return JSON.parse(localStorage.getItem(LS_USER_OBJ) || 'null'); } catch { return null; } })(),
       userProfile: new URLSearchParams(location.search).get('user') || localStorage.getItem(LS_USER) || 'maria',
       apiBase: localStorage.getItem(LS_CLOUD_URL) || '',
       library: { tracks: [], playlists: [{ id: 'fav', name: 'Favoritas', trackIds: [] }] },
@@ -2920,7 +2921,11 @@
       if (name && name !== 'Cuenta') localStorage.setItem('mi_spotify_display_name_' + state.userProfile, name);
     }
     const savedLocalName = localStorage.getItem('mi_spotify_display_name_' + state.userProfile);
-    if (savedLocalName) setProfileLabel(savedLocalName);
+    if (state.currentUser && state.currentUser.displayName) {
+      setProfileLabel(state.currentUser.displayName);
+    } else if (savedLocalName) {
+      setProfileLabel(savedLocalName);
+    }
     $('saveRenameBtn').onclick = async () => {
       const displayName = $('renameInput').value.trim();
       if (!displayName) return;
@@ -2973,6 +2978,7 @@
         state.userProfile = data.user.id;
         localStorage.setItem(LS_TOKEN, data.token);
         localStorage.setItem(LS_USER, data.user.id);
+        localStorage.setItem(LS_USER_OBJ, JSON.stringify(data.user));
         setProfileLabel(data.user.displayName);
         $('authPass').value = '';
         $('authModal').classList.remove('open');
@@ -2985,18 +2991,22 @@
       state.token = '';
       state.currentUser = null;
       localStorage.removeItem(LS_TOKEN);
+      localStorage.removeItem(LS_USER_OBJ);
+      fetch(apiUrl('/api/auth/logout'), { method: 'POST' }).catch(() => {});
       setProfileLabel('Cuenta');
       $('authModal').classList.remove('open');
       loadServerInfo();
     };
-    if (state.token) {
-      fetch(apiUrl('/api/auth/me')).then((r) => r.json()).then((d) => {
-        if (d.authenticated && d.user) {
-          state.currentUser = d.user;
-          setProfileLabel(d.user.displayName);
-        }
-      }).catch(() => {});
-    }
+    fetch(apiUrl('/api/auth/me')).then((r) => r.json()).then((d) => {
+      if (d.authenticated && d.user) {
+        state.currentUser = d.user;
+        state.userProfile = d.user.id;
+        if (d.token) { state.token = d.token; localStorage.setItem(LS_TOKEN, d.token); }
+        localStorage.setItem(LS_USER, d.user.id);
+        localStorage.setItem(LS_USER_OBJ, JSON.stringify(d.user));
+        setProfileLabel(d.user.displayName);
+      }
+    }).catch(() => {});
 
     $('openSettingsBtn').onclick = () => {
       $('settingsNameInput').value = (state.currentUser && state.currentUser.displayName) || localStorage.getItem('mi_spotify_display_name_' + state.userProfile) || '';
