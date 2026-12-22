@@ -1519,6 +1519,23 @@
       renderAll();
     };
 
+    async function syncOfflineCacheState() {
+      if (!('caches' in window)) return;
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        const keys = await cache.keys();
+        const realSet = new Set();
+        keys.forEach((req) => {
+          try {
+            const u = new URL(req.url);
+            realSet.add(u.pathname + u.search);
+          } catch (_) {}
+        });
+        state.offlineUrls = realSet;
+        localStorage.setItem(LS_OFFLINE, JSON.stringify([...realSet]));
+      } catch (_) {}
+    }
+
     async function cacheMediaUrl(mediaUrl) {
       if (!mediaUrl || mediaUrl.startsWith('idb://') || !('caches' in window)) return;
       const cache = await caches.open(CACHE_NAME);
@@ -1978,7 +1995,7 @@
       if ('caches' in window && track.mediaUrl) {
         try {
           const cache = await caches.open(CACHE_NAME);
-          const hit = await cache.match(track.mediaUrl);
+          const hit = (await cache.match(track.mediaUrl)) || (await cache.match(new URL(track.mediaUrl, location.origin).href));
           if (hit) return URL.createObjectURL(await hit.blob());
         } catch (_) {}
       }
@@ -3072,6 +3089,7 @@
       return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
+    syncOfflineCacheState().then(() => { renderAll(); });
     buildEqUI();
     loadServerInfo();
   </script>
