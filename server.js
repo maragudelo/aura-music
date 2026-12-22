@@ -297,15 +297,30 @@ function fetchHttpsJson(url, timeoutMs = 5000) {
 }
 
 async function fetchOfficialCover(title, artist) {
-  const q = cleanQueryText(`${title || ''} ${artist || ''}`);
-  if (!q) return '';
+  const cleanTitle = cleanQueryText(title)
+    .replace(/\s*-\s*(remastered|deluxe|bonus|live|acoustic|radio edit).*$/i, '')
+    .trim();
+  const primaryArtist = String(artist || '').split(/[,;&]/)[0].trim();
+  const q1 = cleanQueryText(`${cleanTitle} ${primaryArtist}`);
+  if (!q1) return '';
   try {
-    const data = await fetchHttpsJson(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=1`, 1500);
+    const data = await fetchHttpsJson(`https://itunes.apple.com/search?term=${encodeURIComponent(q1)}&entity=song&limit=1`, 1800);
     const art = data && Array.isArray(data.results) && data.results[0] && data.results[0].artworkUrl100;
-    return art ? String(art).replace('100x100bb', '600x600bb') : '';
-  } catch (_) {
-    return '';
+    if (art) return String(art).replace('100x100bb', '600x600bb');
+  } catch (_) {}
+  try {
+    const dz = await fetchHttpsJson(`https://api.deezer.com/search?q=${encodeURIComponent(q1)}&limit=1`, 1800);
+    const dArt = dz && Array.isArray(dz.data) && dz.data[0] && dz.data[0].album && (dz.data[0].album.cover_big || dz.data[0].album.cover_medium);
+    if (dArt) return dArt;
+  } catch (_) {}
+  if (cleanTitle && cleanTitle !== q1) {
+    try {
+      const dz2 = await fetchHttpsJson(`https://api.deezer.com/search?q=${encodeURIComponent(cleanTitle)}&limit=1`, 1500);
+      const dArt2 = dz2 && Array.isArray(dz2.data) && dz2.data[0] && dz2.data[0].album && (dz2.data[0].album.cover_big || dz2.data[0].album.cover_medium);
+      if (dArt2) return dArt2;
+    } catch (_) {}
   }
+  return '';
 }
 
 function cleanQueryText(str) {
@@ -1211,17 +1226,20 @@ const server = http.createServer(async (req, res) => {
   // 1d-d) Rellenar carátulas oficiales faltantes en la biblioteca del usuario
   if (pathname === '/api/covers/enrich' && req.method === 'POST') {
     const lib = loadLibrary(reqUser);
+    const body = await readBody(req);
+    const offset = Math.max(0, Number(body.offset || 0));
     const allMissing = (lib.tracks || []).filter((t) => !t.thumbnail && !t.isLocalFile);
-    const batch = allMissing.slice(0, 35);
+    const batch = allMissing.slice(offset, offset + 45);
     let updated = 0;
     await Promise.all(batch.map(async (t) => {
       const art = await fetchOfficialCover(t.title, t.artist);
       if (art) { t.thumbnail = art; updated++; }
-      else { t.coverChecked = true; }
     }));
-    if (updated > 0 || batch.length > 0) saveLibrary(lib, reqUser);
-    const remaining = (lib.tracks || []).filter((t) => !t.thumbnail && !t.isLocalFile && !t.coverChecked).length;
-    return sendJson(res, 200, { ok: true, updated, remaining, library: lib });
+    if (updated > 0) saveLibrary(lib, reqUser);
+    const nextOffset = offset + (batch.length - updated);
+    const remaining = (lib.tracks || []).filter((t) => !t.thumbnail && !t.isLocalFile).length;
+    const hasMore = nextOffset < remaining && batch.length > 0;
+    return sendJson(res, 200, { ok: true, updated, remaining, nextOffset, hasMore, library: lib });
   }
 
   // 1e) Stream directo compatible 100% con iPhone Safari (Range 206 sin 403)

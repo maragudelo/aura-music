@@ -1588,17 +1588,20 @@
       renderAll();
       restoreLastPlayed();
       handleDeepLink();
-      if ((state.library.tracks || []).some((t) => !t.thumbnail && !t.isLocalFile && !t.coverChecked)) {
-        (async function enrichLoop(rounds = 0) {
-          if (rounds > 25) return;
+      if ((state.library.tracks || []).some((t) => !t.thumbnail && !t.isLocalFile)) {
+        (async function enrichLoop(rounds = 0, offset = 0) {
+          if (rounds > 40) return;
           try {
-            const r = await fetch(apiUrl('/api/covers/enrich'), { method: 'POST' });
+            const r = await fetch(apiUrl('/api/covers/enrich'), {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ offset })
+            });
             const d = await r.json();
             if (d.ok && d.library) {
               state.library = d.library;
               localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
               if (d.updated > 0) renderAll();
-              if (d.remaining > 0) setTimeout(() => enrichLoop(rounds + 1), 600);
+              if (d.hasMore) setTimeout(() => enrichLoop(rounds + 1, d.nextOffset || 0), 300);
             }
           } catch (_) {}
         })();
@@ -1866,7 +1869,17 @@
         `;
         card.querySelector('.pl-toggle').onclick = () => {
           if (expandedPlaylists.has(pl.id)) expandedPlaylists.delete(pl.id);
-          else expandedPlaylists.add(pl.id);
+          else {
+            expandedPlaylists.add(pl.id);
+            tracks.slice(0, 2).forEach((t) => {
+              if (t && t.isStream) {
+                fetch(apiUrl('/api/prefetch'), {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ id: t.id, q: `${t.title} ${t.artist}` })
+                }).catch(() => {});
+              }
+            });
+          }
           renderPlaylists();
         };
         card.querySelector('.play-pl').onclick = () => { if (tracks.length) playTrack(tracks, 0); };
