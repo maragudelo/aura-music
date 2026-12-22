@@ -17,6 +17,9 @@ const COOKIES_FILE = path.join(ROOT, 'cookies.txt');
 
 if (!fs.existsSync(MEDIA_DIR)) fs.mkdirSync(MEDIA_DIR, { recursive: true });
 if (!fs.existsSync(PUBLIC_DIR)) fs.mkdirSync(PUBLIC_DIR, { recursive: true });
+if (process.env.YOUTUBE_COOKIES && !fs.existsSync(COOKIES_FILE)) {
+  fs.writeFileSync(COOKIES_FILE, process.env.YOUTUBE_COOKIES, 'utf8');
+}
 
 function getLibraryFile(user) {
   const safe = String(user || 'maria').toLowerCase().replace(/[^a-z0-9_-]/g, '');
@@ -381,7 +384,7 @@ const server = http.createServer(async (req, res) => {
           ytTarget
         ])).trim().split(/\r?\n/)[0];
       } catch (ytErr) {
-        if (/not a bot|cookies/i.test(ytErr.message) && fallbackQ) {
+        if (fallbackQ) {
           directUrl = (await runYtDlp([
             '-f', 'bestaudio',
             '-g',
