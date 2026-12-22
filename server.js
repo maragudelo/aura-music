@@ -1122,14 +1122,17 @@ const server = http.createServer(async (req, res) => {
   // 1d-d) Rellenar carátulas oficiales faltantes en la biblioteca del usuario
   if (pathname === '/api/covers/enrich' && req.method === 'POST') {
     const lib = loadLibrary(reqUser);
-    const missing = (lib.tracks || []).filter((t) => !t.thumbnail && !t.isLocalFile).slice(0, 20);
+    const allMissing = (lib.tracks || []).filter((t) => !t.thumbnail && !t.isLocalFile);
+    const batch = allMissing.slice(0, 35);
     let updated = 0;
-    await Promise.all(missing.map(async (t) => {
+    await Promise.all(batch.map(async (t) => {
       const art = await fetchOfficialCover(t.title, t.artist);
       if (art) { t.thumbnail = art; updated++; }
+      else { t.coverChecked = true; }
     }));
-    if (updated > 0) saveLibrary(lib, reqUser);
-    return sendJson(res, 200, { ok: true, updated, library: lib });
+    if (updated > 0 || batch.length > 0) saveLibrary(lib, reqUser);
+    const remaining = (lib.tracks || []).filter((t) => !t.thumbnail && !t.isLocalFile && !t.coverChecked).length;
+    return sendJson(res, 200, { ok: true, updated, remaining, library: lib });
   }
 
   // 1e) Stream directo compatible 100% con iPhone Safari (Range 206 sin 403)

@@ -1571,16 +1571,20 @@
       renderAll();
       restoreLastPlayed();
       handleDeepLink();
-      if ((state.library.tracks || []).some((t) => !t.thumbnail && !t.isLocalFile)) {
-        fetch(apiUrl('/api/covers/enrich'), { method: 'POST' })
-          .then((r) => r.json())
-          .then((d) => {
-            if (d.ok && d.updated > 0 && d.library) {
+      if ((state.library.tracks || []).some((t) => !t.thumbnail && !t.isLocalFile && !t.coverChecked)) {
+        (async function enrichLoop(rounds = 0) {
+          if (rounds > 25) return;
+          try {
+            const r = await fetch(apiUrl('/api/covers/enrich'), { method: 'POST' });
+            const d = await r.json();
+            if (d.ok && d.library) {
               state.library = d.library;
               localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
-              renderAll();
+              if (d.updated > 0) renderAll();
+              if (d.remaining > 0) setTimeout(() => enrichLoop(rounds + 1), 600);
             }
-          }).catch(() => {});
+          } catch (_) {}
+        })();
       }
     }
 
@@ -2036,7 +2040,7 @@
 
       updatePlayIcons(true);
       syncPlayerHearts();
-      updateMediaSession(track, art);
+      updateMediaSession(track, track.thumbnail || (location.origin + '/apple-touch-icon.png'));
       try {
         localStorage.setItem(lsLastKey(), JSON.stringify({
           track,
@@ -2046,14 +2050,15 @@
       } catch (_) {}
       renderLibrary();
       loadLyricsForTrack(track);
-      const nextTr = list[idx + 1];
-      if (nextTr && nextTr.isStream) {
-        fetch(apiUrl('/api/prefetch'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: nextTr.id, q: `${nextTr.title} ${nextTr.artist}` })
-        }).catch(() => {});
-      }
+      [list[idx + 1], list[idx + 2]].forEach((nextTr) => {
+        if (nextTr && nextTr.isStream) {
+          fetch(apiUrl('/api/prefetch'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: nextTr.id, q: `${nextTr.title} ${nextTr.artist}` })
+          }).catch(() => {});
+        }
+      });
       if (jamMode === 'host' && jamRoomCode) {
         fetch(apiUrl('/api/social/jam'), {
           method: 'POST',
