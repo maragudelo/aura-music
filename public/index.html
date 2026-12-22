@@ -2739,7 +2739,7 @@
     function setProfileLabel(name) {
       const sp = $('profilePill').querySelector('span');
       if (sp) sp.textContent = name || 'Cuenta';
-      if (name) localStorage.setItem('mi_spotify_display_name_' + state.userProfile, name);
+      if (name && name !== 'Cuenta') localStorage.setItem('mi_spotify_display_name_' + state.userProfile, name);
     }
     const savedLocalName = localStorage.getItem('mi_spotify_display_name_' + state.userProfile);
     if (savedLocalName) setProfileLabel(savedLocalName);
@@ -2754,6 +2754,10 @@
       const data = await res.json();
       if (data.ok && data.user) {
         state.currentUser = data.user;
+        if (data.token) {
+          state.token = data.token;
+          localStorage.setItem(LS_TOKEN, data.token);
+        }
         setProfileLabel(data.user.displayName);
         $('authMsg').textContent = 'Nombre actualizado.';
       } else {
@@ -2843,6 +2847,10 @@
       const data = await res.json();
       if (data.ok && data.user) {
         state.currentUser = data.user;
+        if (data.token) {
+          state.token = data.token;
+          localStorage.setItem(LS_TOKEN, data.token);
+        }
         setProfileLabel(data.user.displayName);
         $('settingsMsg').textContent = 'Nombre actualizado.';
       } else if (res.status === 401) {

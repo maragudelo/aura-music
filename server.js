@@ -65,10 +65,53 @@ function hashPassword(password, salt) {
   return crypto.scryptSync(String(password), salt, 64).toString('hex');
 }
 
+const AUTH_HMAC_SECRET = process.env.AUTH_SECRET || ('aura-hmac-' + (process.env.GOOGLE_CLIENT_ID || 'local-dev'));
+
+function makeAuthToken(userObj) {
+  const payload = Buffer.from(JSON.stringify({
+    id: userObj.id,
+    username: userObj.username,
+    displayName: userObj.displayName,
+    color: userObj.color || '#D4AF6A',
+    iat: Date.now()
+  })).toString('base64url');
+  const sig = crypto.createHmac('sha256', AUTH_HMAC_SECRET).update(payload).digest('base64url');
+  return `v2.${payload}.${sig}`;
+}
+
 function getAuthUser(req, urlObj) {
   const auth = req.headers['authorization'] || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : (urlObj.searchParams.get('token') || '');
   if (!token) return null;
+  if (token.startsWith('v2.')) {
+    const parts = token.split('.');
+    if (parts.length === 3) {
+      const expected = crypto.createHmac('sha256', AUTH_HMAC_SECRET).update(parts[1]).digest('base64url');
+      if (parts[2] === expected) {
+        try {
+          const parsed = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+          if (parsed && parsed.id) {
+            const users = loadJsonFile(USERS_FILE, []);
+            let found = users.find((u) => u.id === parsed.id);
+            if (!found) {
+              found = {
+                id: parsed.id,
+                username: parsed.username || parsed.id,
+                displayName: parsed.displayName || parsed.username || parsed.id,
+                salt: 'restored',
+                passwordHash: '',
+                color: parsed.color || '#D4AF6A',
+                createdAt: new Date().toISOString()
+              };
+              users.push(found);
+              saveJsonFile(USERS_FILE, users);
+            }
+            return found;
+          }
+        } catch (_) {}
+      }
+    }
+  }
   const sessions = loadJsonFile(SESSIONS_FILE, {});
   const userId = sessions[token];
   if (!userId) return null;
@@ -605,10 +648,7 @@ const server = http.createServer(async (req, res) => {
         users.push(found);
         saveJsonFile(USERS_FILE, users);
       }
-      const token = crypto.randomBytes(24).toString('hex');
-      const sessions = loadJsonFile(SESSIONS_FILE, {});
-      sessions[token] = found.id;
-      saveJsonFile(SESSIONS_FILE, sessions);
+      const token = makeAuthToken(found);
       return sendJson(res, 200, {
         ok: true,
         token,
@@ -635,7 +675,8 @@ const server = http.createServer(async (req, res) => {
     if (u) {
       u.displayName = displayName;
       saveJsonFile(USERS_FILE, users);
-      return sendJson(res, 200, { ok: true, user: { id: u.id, username: u.username, displayName: u.displayName, color: u.color } });
+      const userOut = { id: u.id, username: u.username, displayName: u.displayName, color: u.color };
+      return sendJson(res, 200, { ok: true, token: makeAuthToken(userOut), user: userOut });
     }
     return sendJson(res, 404, { error: 'Usuario no encontrado.' });
   }
@@ -677,10 +718,7 @@ const server = http.createServer(async (req, res) => {
     };
     users.push(newUser);
     saveJsonFile(USERS_FILE, users);
-    const token = crypto.randomBytes(24).toString('hex');
-    const sessions = loadJsonFile(SESSIONS_FILE, {});
-    sessions[token] = newUser.id;
-    saveJsonFile(SESSIONS_FILE, sessions);
+    const token = makeAuthToken(newUser);
     return sendJson(res, 200, {
       ok: true,
       token,
@@ -698,10 +736,7 @@ const server = http.createServer(async (req, res) => {
     if (!found || hashPassword(password, found.salt) !== found.passwordHash) {
       return sendJson(res, 401, { error: 'Usuario o contraseña incorrectos.' });
     }
-    const token = crypto.randomBytes(24).toString('hex');
-    const sessions = loadJsonFile(SESSIONS_FILE, {});
-    sessions[token] = found.id;
-    saveJsonFile(SESSIONS_FILE, sessions);
+    const token = makeAuthToken(found);
     return sendJson(res, 200, {
       ok: true,
       token,
