@@ -1751,23 +1751,42 @@ const server = http.createServer(async (req, res) => {
               }
             } catch (_) {}
           }
+          if (!srcFile) srcFile = findCachedStreamFile(cacheKey);
+          if (!srcFile) {
+            const directUrl = await resolveDirectStreamUrl(cacheKey, ytTarget, fallbackQ);
+            if (directUrl) {
+              try {
+                const r = await fetch(directUrl, { signal: AbortSignal.timeout(20000) });
+                if (r.ok) {
+                  const extGuess = directUrl.includes('.mp3') ? 'mp3' : 'm4a';
+                  const tmpSrc = path.join(MEDIA_DIR, `stream_${cacheKey}.${extGuess}`);
+                  fs.writeFileSync(tmpSrc, Buffer.from(await r.arrayBuffer()));
+                  if (fs.statSync(tmpSrc).size > 10000) srcFile = tmpSrc;
+                }
+              } catch (_) {}
+            }
+          }
           if (!srcFile) srcFile = await ensureStreamCached(cacheKey, ytTarget, fallbackQ);
-          await new Promise((resolve, reject) => {
-            const p = spawn('ffmpeg', [
-              '-y', '-loglevel', 'error',
-              '-i', srcFile,
-              '-vn', '-c:a', 'aac', '-b:a', bitrate, '-ar', '44100', '-ac', '2',
-              '-movflags', '+faststart',
-              outPath
-            ], { windowsHide: true });
-            let err = '';
-            p.stderr.on('data', (d) => { err += d.toString(); });
-            p.on('close', (code) => {
-              if (code === 0 && fs.existsSync(outPath)) resolve();
-              else reject(new Error(err || `ffmpeg exit ${code}`));
+          if (quality === 'hi' && srcFile.endsWith('.m4a')) {
+            fs.copyFileSync(srcFile, outPath);
+          } else {
+            await new Promise((resolve, reject) => {
+              const p = spawn('ffmpeg', [
+                '-y', '-loglevel', 'error',
+                '-i', srcFile,
+                '-vn', '-c:a', 'aac', '-b:a', bitrate, '-ar', '44100', '-ac', '2',
+                '-movflags', '+faststart',
+                outPath
+              ], { windowsHide: true });
+              let err = '';
+              p.stderr.on('data', (d) => { err += d.toString(); });
+              p.on('close', (code) => {
+                if (code === 0 && fs.existsSync(outPath)) resolve();
+                else reject(new Error(err || `ffmpeg exit ${code}`));
+              });
+              p.on('error', reject);
             });
-            p.on('error', reject);
-          });
+          }
         } else {
           await runYtDlp([
             '-f', 'bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best[height<=480]',

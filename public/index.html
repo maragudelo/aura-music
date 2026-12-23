@@ -1648,6 +1648,7 @@
       renderAll();
       restoreLastPlayed();
       handleDeepLink();
+      autoDownloadFavorites();
       if ((state.library.tracks || []).some((t) => !t.thumbnail && !t.isLocalFile)) {
         (async function enrichLoop(rounds = 0, offset = 0) {
           if (rounds > 40) return;
@@ -1665,6 +1666,28 @@
             }
           } catch (_) {}
         })();
+      }
+    }
+
+    let favAutoRunning = false;
+    async function autoDownloadFavorites() {
+      if (favAutoRunning || localStorage.getItem('mi_spotify_auto_offline') === '0') return;
+      const fav = (state.library.playlists || []).find((p) => p.id === 'fav');
+      if (!fav || !fav.trackIds || !fav.trackIds.length) return;
+      const list = allTracks();
+      const missing = fav.trackIds
+        .map((id) => list.find((t) => t.trackId === id))
+        .filter((t) => t && !t.isLocalFile && t.mediaUrl && !state.offlineUrls.has(t.mediaUrl));
+      if (!missing.length) return;
+      favAutoRunning = true;
+      try {
+        for (let i = 0; i < missing.length; i += 2) {
+          if (localStorage.getItem('mi_spotify_auto_offline') === '0') break;
+          await Promise.all(missing.slice(i, i + 2).map((t) => cacheMediaUrl(t.mediaUrl).catch(() => {})));
+          renderAll();
+        }
+      } finally {
+        favAutoRunning = false;
       }
     }
 
@@ -1762,6 +1785,9 @@
         localStorage.setItem(lsLibKey(), JSON.stringify(state.library));
         syncPlayerHearts();
         renderAll();
+        if (isTrackLiked(tr.trackId) && !tr.isLocalFile && !state.offlineUrls.has(tr.mediaUrl) && localStorage.getItem('mi_spotify_auto_offline') !== '0') {
+          cacheMediaUrl(tr.mediaUrl).then(() => renderAll()).catch(() => {});
+        }
       }
     }
 
@@ -2016,12 +2042,12 @@
             return;
           }
           let done = 0;
-          for (const t of tracks) {
-            done++;
-            e.target.textContent = `Descargando ${done}/${tracks.length}...`;
-            if (!t.isLocalFile && !state.offlineUrls.has(t.mediaUrl)) {
-              await cacheMediaUrl(t.mediaUrl).catch(() => {});
-            }
+          const pending = tracks.filter((t) => !t.isLocalFile && !state.offlineUrls.has(t.mediaUrl));
+          for (let i = 0; i < pending.length; i += 3) {
+            const batch = pending.slice(i, i + 3);
+            await Promise.all(batch.map((t) => cacheMediaUrl(t.mediaUrl).catch(() => {})));
+            done += batch.length;
+            e.target.textContent = `Descargando ${Math.min(done, pending.length)}/${pending.length}...`;
           }
           renderAll();
         };
