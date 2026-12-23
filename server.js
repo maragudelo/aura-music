@@ -1308,16 +1308,33 @@ const server = http.createServer(async (req, res) => {
     const isUrl = /^https?:\/\//i.test(q);
     if (!isUrl && process.env.RENDER) {
       try {
-        const itunes = await fetchHttpsJson(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=${limit}&offset=${offset}`, 3500);
-        const rows = (itunes && Array.isArray(itunes.results) ? itunes.results : []).map((r) => ({
-          id: 'sp',
-          title: r.trackName || 'Sin título',
-          artist: r.artistName || 'Artista',
-          duration: Math.round((r.trackTimeMillis || 0) / 1000),
-          thumbnail: r.artworkUrl100 ? String(r.artworkUrl100).replace('100x100bb', '600x600bb') : '',
-          url: ''
-        }));
-        if (rows.length) return sendJson(res, 200, { items: rows });
+        const rows = await Promise.any([
+          fetchHttpsJson(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=${limit}&index=${offset}`, 3000).then((dz) => {
+            const arr = (dz && Array.isArray(dz.data) ? dz.data : []).map((r) => ({
+              id: 'sp',
+              title: r.title || 'Sin título',
+              artist: (r.artist && r.artist.name) || 'Artista',
+              duration: r.duration || 0,
+              thumbnail: (r.album && (r.album.cover_big || r.album.cover_medium)) || '',
+              url: ''
+            }));
+            if (!arr.length) throw new Error('empty');
+            return arr;
+          }),
+          fetchHttpsJson(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=${limit}&offset=${offset}`, 3000).then((itunes) => {
+            const arr = (itunes && Array.isArray(itunes.results) ? itunes.results : []).map((r) => ({
+              id: 'sp',
+              title: r.trackName || 'Sin título',
+              artist: r.artistName || 'Artista',
+              duration: Math.round((r.trackTimeMillis || 0) / 1000),
+              thumbnail: r.artworkUrl100 ? String(r.artworkUrl100).replace('100x100bb', '600x600bb') : '',
+              url: ''
+            }));
+            if (!arr.length) throw new Error('empty');
+            return arr;
+          })
+        ]);
+        if (rows && rows.length) return sendJson(res, 200, { items: rows });
       } catch (_) {}
     }
     const searchWindow = offset + limit <= 40 ? 40 : Math.min(200, offset + limit + 20);
