@@ -23,7 +23,8 @@ self.addEventListener('activate', (event) => {
 async function handleMediaRequest(request) {
   const cache = await caches.open(MEDIA_CACHE);
   const url = new URL(request.url);
-  const cached = await cache.match(url.pathname);
+  const fullKey = url.pathname + url.search;
+  const cached = (await cache.match(fullKey)) || (await cache.match(url.pathname));
   if (cached) {
     const rangeHeader = request.headers.get('range');
     if (!rangeHeader) return cached;
@@ -51,7 +52,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (url.pathname.startsWith('/media/')) {
+  if (url.pathname.startsWith('/media/') || url.pathname === '/api/stream') {
     event.respondWith(handleMediaRequest(event.request));
     return;
   }

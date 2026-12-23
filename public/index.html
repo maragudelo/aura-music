@@ -1575,29 +1575,91 @@
       renderAll();
     };
 
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+
     async function syncOfflineCacheState() {
-      if (!('caches' in window)) return;
+      const realSet = new Set();
+      if ('caches' in window) {
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          const keys = await cache.keys();
+          keys.forEach((req) => {
+            try {
+              const u = new URL(req.url);
+              realSet.add(u.pathname + u.search);
+            } catch (_) {}
+          });
+        } catch (_) {}
+      }
+      // Respaldo persistente en IndexedDB (iOS Safari no borra IndexedDB tan rápido como Cache API)
       try {
-        const cache = await caches.open(CACHE_NAME);
-        const keys = await cache.keys();
-        const realSet = new Set();
-        keys.forEach((req) => {
-          try {
-            const u = new URL(req.url);
-            realSet.add(u.pathname + u.search);
-          } catch (_) {}
+        const db = await openLocalDB();
+        const idbKeys = await new Promise((resolve) => {
+          const tx = db.transaction('files', 'readonly');
+          const req = tx.objectStore('files').getAllKeys();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
         });
-        state.offlineUrls = realSet;
-        localStorage.setItem(LS_OFFLINE, JSON.stringify([...realSet]));
+        for (const k of idbKeys) {
+          if (typeof k === 'string' && k.startsWith('offline_')) {
+            const mediaUrl = k.slice(8);
+            realSet.add(mediaUrl);
+            if ('caches' in window) {
+              try {
+                const cache = await caches.open(CACHE_NAME);
+                const hit = await cache.match(mediaUrl);
+                if (!hit) {
+                  const blob = await getBlobFromIDB(k);
+                  if (blob && blob.size > 1024) {
+                    await cache.put(mediaUrl, new Response(blob, {
+                      status: 200,
+                      headers: { 'Content-Type': blob.type || 'audio/mpeg', 'Content-Length': String(blob.size) }
+                    }));
+                  }
+                }
+              } catch (_) {}
+            }
+          }
+        }
       } catch (_) {}
+      state.offlineUrls = realSet;
+      localStorage.setItem(LS_OFFLINE, JSON.stringify([...realSet]));
     }
 
     async function cacheMediaUrl(mediaUrl) {
-      if (!mediaUrl || mediaUrl.startsWith('idb://') || !('caches' in window)) return;
-      const cache = await caches.open(CACHE_NAME);
+      if (!mediaUrl || mediaUrl.startsWith('idb://')) return;
+      if ('caches' in window) {
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          const existing = await cache.match(mediaUrl);
+          if (existing) {
+            state.offlineUrls.add(mediaUrl);
+            localStorage.setItem(LS_OFFLINE, JSON.stringify([...state.offlineUrls]));
+            return;
+          }
+        } catch (_) {}
+      }
       const res = await fetch(streamApiUrl(mediaUrl));
-      if (!res.ok) throw new Error('Error cacheando');
-      await cache.put(mediaUrl, res);
+      const ct = String(res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || ct.includes('application/json') || ct.includes('text/html')) {
+        throw new Error('Error cacheando');
+      }
+      const blob = await res.blob();
+      if (!blob || blob.size < 2048) throw new Error('Audio vacío');
+      if ('caches' in window) {
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(mediaUrl, new Response(blob, {
+            status: 200,
+            headers: { 'Content-Type': blob.type || ct || 'audio/mpeg', 'Content-Length': String(blob.size) }
+          }));
+        } catch (_) {}
+      }
+      try {
+        await saveBlobToIDB('offline_' + mediaUrl, blob);
+      } catch (_) {}
       state.offlineUrls.add(mediaUrl);
       localStorage.setItem(LS_OFFLINE, JSON.stringify([...state.offlineUrls]));
     }
