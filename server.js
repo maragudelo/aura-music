@@ -614,16 +614,23 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
     try {
       const out = await spawnYtDlpRaw([
         '-f', 'bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http][ext=mp3]/bestaudio[protocol^=http]',
-        '-g',
+        '--print', '%(duration)s %(url)s',
         '--no-warnings',
         '--ignore-errors',
-        '--playlist-end', '2',
-        `scsearch2:${cleanQ}`
-      ], 10000);
-      const urlLine = out.trim().split(/\r?\n/).find((l) => /^https?:\/\//i.test(l) && !l.includes('.m3u8'));
-      if (urlLine) {
-        streamUrlCache.set(cacheKey, { url: urlLine.trim(), exp: Date.now() + 15 * 60 * 1000 });
-        return urlLine.trim();
+        '--playlist-end', '4',
+        `scsearch4:${cleanQ}`
+      ], 14000);
+      const candidates = out.trim().split(/\r?\n/).map((l) => {
+        const sp = l.trim().indexOf(' ');
+        if (sp < 0) return null;
+        const dur = Number(l.slice(0, sp)) || 0;
+        const u = l.slice(sp + 1).trim();
+        return (/^https?:\/\//i.test(u) && !u.includes('.m3u8')) ? { dur, url: u } : null;
+      }).filter(Boolean);
+      const picked = candidates.find((c) => c.dur > 45) || candidates[0];
+      if (picked && picked.url) {
+        streamUrlCache.set(cacheKey, { url: picked.url, exp: Date.now() + 15 * 60 * 1000 });
+        return picked.url;
       }
     } catch (_) {}
   }
@@ -1455,21 +1462,25 @@ const server = http.createServer(async (req, res) => {
     if (sHit && sHit.exp > Date.now()) return sendJson(res, 200, { items: sHit.items });
 
     const scPromise = (!isUrl && offset === 0)
-      ? spawnYtDlpRaw(['--dump-json', '--flat-playlist', '--no-warnings', `scsearch6:${q}`], 12000)
-          .then((out) => out.trim().split(/\r?\n/).filter(Boolean).map((line) => {
-            try {
-              const j = JSON.parse(line);
-              return {
-                id: 'sc_' + (j.id || crypto.createHash('md5').update(j.webpage_url || j.title || '').digest('hex').slice(0, 8)),
-                title: j.title || 'Sin título',
-                artist: j.uploader || j.channel || 'SoundCloud',
-                duration: Math.round(j.duration || 0),
-                thumbnail: (j.thumbnails && j.thumbnails.length) ? j.thumbnails[j.thumbnails.length - 1].url : '',
-                url: j.webpage_url || '',
-                source: 'SoundCloud'
-              };
-            } catch (_) { return null; }
-          }).filter(Boolean))
+      ? spawnYtDlpRaw(['--dump-json', '--flat-playlist', '--no-warnings', `scsearch8:${q}`], 12000)
+          .then((out) => {
+            const all = out.trim().split(/\r?\n/).filter(Boolean).map((line) => {
+              try {
+                const j = JSON.parse(line);
+                return {
+                  id: 'sc_' + (j.id || crypto.createHash('md5').update(j.webpage_url || j.title || '').digest('hex').slice(0, 8)),
+                  title: j.title || 'Sin título',
+                  artist: j.uploader || j.channel || 'SoundCloud',
+                  duration: Math.round(j.duration || 0),
+                  thumbnail: (j.thumbnails && j.thumbnails.length) ? j.thumbnails[j.thumbnails.length - 1].url : '',
+                  url: j.webpage_url || '',
+                  source: 'SoundCloud'
+                };
+              } catch (_) { return null; }
+            }).filter(Boolean);
+            const full = all.filter((x) => x.duration > 45);
+            return (full.length ? full : all).slice(0, 6);
+          })
           .catch(() => [])
       : Promise.resolve([]);
 
