@@ -552,7 +552,7 @@ async function scFastDirect(cleanQ, wantsRemix) {
   const col = (data && Array.isArray(data.collection)) ? data.collection : [];
   const isRemixTitle = (t) => /\b(remix|slowed|sped up|nightcore|cover|karaoke|8d|reverb|mashup)\b/i.test(String(t || ''));
   const candidates = col.map((tr) => {
-    if (!tr || tr.streamable === false || tr.policy === 'SNIP' || tr.monetization_model === 'SUB_HIGH_TIER') return null;
+    if (!tr || tr.streamable === false || tr.policy === 'SNIP') return null;
     const trans = (tr.media && Array.isArray(tr.media.transcodings)) ? tr.media.transcodings : [];
     const prog = trans.find((t) => t.format && t.format.protocol === 'progressive' && !t.snipped && t.url && !t.url.includes('/preview'));
     const dur = Math.round((tr.duration || 0) / 1000);
@@ -575,7 +575,7 @@ async function scSearchFast(q, limit = 6) {
     const data = await fetchHttpsJson(`https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(q)}&client_id=${cid}&limit=10`, 2500);
     const col = (data && Array.isArray(data.collection)) ? data.collection : [];
     const all = col.map((tr) => {
-      if (!tr || tr.streamable === false || tr.policy === 'SNIP' || tr.monetization_model === 'SUB_HIGH_TIER') return null;
+      if (!tr || tr.streamable === false || tr.policy === 'SNIP') return null;
       const trans = (tr.media && Array.isArray(tr.media.transcodings)) ? tr.media.transcodings : [];
       const hasFull = trans.some((t) => !t.snipped && t.url && !t.url.includes('/preview'));
       if (!hasFull) return null;
@@ -654,12 +654,31 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
       }))
     : Promise.reject(new Error('No ytId'));
 
+  const ytInnertubeRace = ytId
+    ? (async () => {
+        const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'User-Agent': 'com.google.android.apps.youtube.vr.oculus/1.57.29 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip' },
+          body: JSON.stringify({
+            videoId: ytId,
+            context: { client: { clientName: 'ANDROID_VR', clientVersion: '1.57.29', androidSdkVersion: 32 } }
+          }),
+          signal: AbortSignal.timeout(2500)
+        });
+        const d = await r.json();
+        const fmts = (d && d.streamingData && Array.isArray(d.streamingData.adaptiveFormats)) ? d.streamingData.adaptiveFormats : [];
+        const best = fmts.find((f) => f.mimeType && f.mimeType.includes('audio/mp4') && f.url) || fmts.find((f) => f.mimeType && f.mimeType.startsWith('audio/') && f.url);
+        if (best && best.url) return best.url;
+        throw new Error('No innertube audio');
+      })()
+    : Promise.reject(new Error('No ytId'));
+
   const scFastRace = cleanQ
     ? scFastDirect(cleanQ, /\b(remix|slowed|sped up|nightcore|cover|karaoke)\b/i.test(cleanQ))
     : Promise.reject(new Error('No query'));
 
   try {
-    const fastWinner = await Promise.any([localYtPromise, scFastRace, pipedRace]);
+    const fastWinner = await Promise.any([localYtPromise, ytInnertubeRace, scFastRace, pipedRace]);
     if (fastWinner) {
       streamUrlCache.set(cacheKey, { url: fastWinner, exp: Date.now() + 15 * 60 * 1000 });
       return fastWinner;
@@ -1496,6 +1515,9 @@ const server = http.createServer(async (req, res) => {
         } catch (_) {
           streamUrlCache.delete(cacheKey);
         }
+      }
+      if (process.env.RENDER) {
+        return sendJson(res, 404, { error: 'Pista no disponible rápido en la nube' });
       }
       const filePath = await ensureStreamCached(cacheKey, ytTarget, fallbackQ);
       const mime = filePath.endsWith('.mp3') ? 'audio/mpeg' : (filePath.endsWith('.ogg') ? 'audio/ogg' : (filePath.endsWith('.webm') ? 'audio/webm' : 'audio/mp4'));
