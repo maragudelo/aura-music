@@ -610,11 +610,11 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
     ytId = await fastResolveYouTubeId(cleanQ);
   }
 
-  // En PC local (IP residencial), extraer URL directa de YouTube sin cookies vencidas y sin cortar por timeout corto
-  if (!process.env.RENDER) {
-    try {
-      const ytTarget = isScDirect ? targetUrl : (ytId ? `https://www.youtube.com/watch?v=${ytId}` : (cleanQ ? `ytsearch1:${cleanQ}` : ''));
-      if (ytTarget) {
+  // En PC local (IP residencial), competir yt-dlp en paralelo con scFastDirect/Piped (<1.5s en vez de esperar 8s)
+  const localYtPromise = (!process.env.RENDER)
+    ? (async () => {
+        const ytTarget = isScDirect ? targetUrl : (ytId ? `https://www.youtube.com/watch?v=${ytId}` : (cleanQ ? `ytsearch1:${cleanQ}` : ''));
+        if (!ytTarget) throw new Error('No ytTarget');
         const out = await spawnYtDlpRaw([
           '--js-runtimes', 'node',
           '--force-ipv4',
@@ -623,15 +623,12 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
           '--no-playlist',
           '--no-warnings',
           ytTarget
-        ], 45000);
+        ], 15000);
         const urlLine = out.trim().split(/\r?\n/).find((l) => /^https?:\/\//i.test(l) && !l.includes('.m3u8'));
-        if (urlLine) {
-          streamUrlCache.set(cacheKey, { url: urlLine.trim(), exp: Date.now() + 15 * 60 * 1000 });
-          return urlLine.trim();
-        }
-      }
-    } catch (_) {}
-  }
+        if (urlLine) return urlLine.trim();
+        throw new Error('No yt url');
+      })()
+    : Promise.reject(new Error('Cloud'));
 
   const pipedRace = ytId
     ? Promise.any([
@@ -659,7 +656,7 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
     : Promise.reject(new Error('No query'));
 
   try {
-    const fastWinner = await Promise.any([scFastRace, pipedRace]);
+    const fastWinner = await Promise.any([localYtPromise, scFastRace, pipedRace]);
     if (fastWinner) {
       streamUrlCache.set(cacheKey, { url: fastWinner, exp: Date.now() + 15 * 60 * 1000 });
       return fastWinner;

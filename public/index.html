@@ -2226,7 +2226,8 @@
 
       $('miniArt').src = art;
       $('miniTitle').textContent = track.title;
-      $('miniSub').textContent = track.artist;
+      $('miniSub').textContent = track.isLocalFile || state.offlineUrls.has(track.mediaUrl) ? track.artist : 'Cargando audio... · ' + track.artist;
+      state._retryCount = 0;
       $('heroTitle').textContent = track.title;
       $('heroArtist').textContent = track.artist;
       if (track.thumbnail) {
@@ -2285,8 +2286,10 @@
       if (!track.isLocalFile && track.mediaUrl && !state.offlineUrls.has(track.mediaUrl) && localStorage.getItem('mi_spotify_auto_offline') !== '0') {
         const targetUrl = track.mediaUrl;
         setTimeout(() => {
-          cacheMediaUrl(targetUrl).then(() => renderAll()).catch(() => {});
-        }, 1200);
+          if (state.queue[state.currentIndex] && state.queue[state.currentIndex].mediaUrl === targetUrl) {
+            cacheMediaUrl(targetUrl).then(() => renderAll()).catch(() => {});
+          }
+        }, 5000);
       }
       [list[idx + 1], list[idx + 2], list[idx + 3]].forEach((nextTr) => {
         if (nextTr && nextTr.isStream) {
@@ -2378,7 +2381,24 @@
     $('bigFavBtn').onclick = $('miniFavBtn').onclick;
     $('bigAddPlBtn').onclick = () => { const cur = state.queue[state.currentIndex]; if (cur) openAddToPlaylistModal(cur); };
 
+    audioEl.addEventListener('playing', () => {
+      const cur = state.queue[state.currentIndex];
+      if (cur && $('miniSub').textContent.startsWith('Cargando audio...')) {
+        $('miniSub').textContent = cur.artist;
+      }
+    });
     audioEl.addEventListener('error', () => {
+      const cur = state.queue[state.currentIndex];
+      if (cur && cur.isStream && (state._retryCount || 0) < 1) {
+        state._retryCount = 1;
+        $('miniSub').textContent = 'Reintentando por ruta rápida...';
+        const base = location.hostname.startsWith('192.168.') ? 'https://aura-music-hsxb.onrender.com' : '';
+        const retryUrl = base + cur.mediaUrl + (cur.mediaUrl.includes('?') ? '&' : '?') + 'retry=1';
+        audioEl.src = retryUrl;
+        audioEl.load();
+        audioEl.play().catch(() => {});
+        return;
+      }
       updatePlayIcons(false);
       $('miniSub').textContent = 'No se pudo cargar esta pista — intenta otra';
     });
