@@ -465,13 +465,15 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
   const ytId = ytMatch ? ytMatch[1] : (cacheKey && cacheKey.length === 11 ? cacheKey : '');
   const cleanQ = [...new Set(String(fallbackQ || '').split(/\s+/).filter(Boolean))].join(' ');
 
-  // En PC local (IP residencial), extraer URL directa de YouTube al instante (1-2s) sin esperar descarga completa
+  // En PC local (IP residencial), extraer URL directa de YouTube al instante (1-2s) sin cookies vencidas
   if (!process.env.RENDER) {
     try {
       const ytTarget = ytId ? `https://www.youtube.com/watch?v=${ytId}` : (cleanQ ? `ytsearch1:${cleanQ}` : '');
       if (ytTarget) {
-        const out = await runYtDlp([
-          '-f', 'bestaudio[ext=m4a][protocol^=http]/bestaudio[protocol^=http]/bestaudio',
+        const out = await spawnYtDlpRaw([
+          '--js-runtimes', 'node',
+          '--force-ipv4',
+          '-f', 'bestaudio[ext=m4a]/bestaudio',
           '-g',
           '--no-playlist',
           '--no-warnings',
