@@ -1596,8 +1596,19 @@
         const lUrl = data.localUrl || localStorage.getItem('mi_spotify_local_wifi_url') || '';
         if (data.localUrl) localStorage.setItem('mi_spotify_local_wifi_url', data.localUrl);
         if ($('wifiFastBtn')) {
-          $('wifiFastBtn').onclick = () => {
-            const target = localStorage.getItem('mi_spotify_local_wifi_url') || lUrl;
+          $('wifiFastBtn').onclick = async () => {
+            let target = localStorage.getItem('mi_spotify_local_wifi_url') || lUrl;
+            if (!target) {
+              $('settingsMsg').textContent = 'Buscando tu PC en el WiFi...';
+              try {
+                const r = await fetch(apiUrl('/api/info'));
+                const d = await r.json();
+                if (d.localUrl) {
+                  target = d.localUrl;
+                  localStorage.setItem('mi_spotify_local_wifi_url', target);
+                }
+              } catch (_) {}
+            }
             if (target) location.href = target;
             else $('settingsMsg').textContent = 'Enciende primero AURA en tu PC (AURA Music 24-7) conectado al mismo WiFi.';
           };

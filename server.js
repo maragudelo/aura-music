@@ -200,12 +200,16 @@ function getAuthUser(req, urlObj) {
 
 function getLocalIP() {
   const nets = os.networkInterfaces();
+  let fallback = '';
   for (const name of Object.keys(nets)) {
     for (const net of nets[name] || []) {
-      if (net.family === 'IPv4' && !net.internal) return net.address;
+      if (net.family === 'IPv4' && !net.internal) {
+        if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(net.address)) return net.address;
+        if (!fallback && !net.address.startsWith('100.')) fallback = net.address;
+      }
     }
   }
-  return '127.0.0.1';
+  return fallback || '127.0.0.1';
 }
 
 function spawnYtDlpRaw(finalArgs, timeoutMs = 20000) {
