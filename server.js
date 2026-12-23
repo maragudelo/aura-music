@@ -383,6 +383,7 @@ function serveFileWithRange(req, res, filePath, mimeType) {
       'Accept-Ranges': 'bytes',
       'Content-Length': (end - start) + 1,
       'Content-Type': mimeType,
+      'Access-Control-Allow-Origin': '*',
     });
     fs.createReadStream(filePath, { start, end }).pipe(res);
   } else {
@@ -390,6 +391,7 @@ function serveFileWithRange(req, res, filePath, mimeType) {
       'Content-Length': total,
       'Accept-Ranges': 'bytes',
       'Content-Type': mimeType,
+      'Access-Control-Allow-Origin': '*',
     });
     fs.createReadStream(filePath).pipe(res);
   }
@@ -1017,7 +1019,14 @@ const server = http.createServer(async (req, res) => {
 
   // 1) Info del servidor (para conectar iPhone en el mismo WiFi)
   if (pathname === '/api/info' && req.method === 'GET') {
-    return sendJson(res, 200, { ip: getLocalIP(), port: PORT, user: reqUser, library: loadLibrary(reqUser) });
+    const bridgeOnline = await isHomeBridgeOnline();
+    return sendJson(res, 200, {
+      ip: getLocalIP(),
+      port: PORT,
+      user: reqUser,
+      bridgeUrl: bridgeOnline ? HOME_BRIDGE_URL : '',
+      library: loadLibrary(reqUser)
+    });
   }
 
   // 1b) Widget JSON para Scriptable (iPhone)

@@ -1174,6 +1174,7 @@
       currentUser: (() => { try { return JSON.parse(localStorage.getItem(LS_USER_OBJ) || 'null'); } catch { return null; } })(),
       userProfile: new URLSearchParams(location.search).get('user') || localStorage.getItem(LS_USER) || 'maria',
       apiBase: localStorage.getItem(LS_CLOUD_URL) || '',
+      bridgeUrl: '',
       library: { tracks: [], playlists: [{ id: 'fav', name: 'Favoritas', trackIds: [] }] },
       localTracks: [],
       searchResults: [],
@@ -1187,6 +1188,14 @@
 
     function apiUrl(p) {
       const base = (state.apiBase ? state.apiBase.replace(/\/+$/, '') : '') + p;
+      const sep = base.includes('?') ? '&' : '?';
+      const tok = state.token ? `&token=${encodeURIComponent(state.token)}` : '';
+      return `${base}${sep}user=${encodeURIComponent(state.userProfile)}${tok}`;
+    }
+
+    function streamApiUrl(p) {
+      const host = state.bridgeUrl ? state.bridgeUrl.replace(/\/+$/, '') : (state.apiBase ? state.apiBase.replace(/\/+$/, '') : '');
+      const base = host + p;
       const sep = base.includes('?') ? '&' : '?';
       const tok = state.token ? `&token=${encodeURIComponent(state.token)}` : '';
       return `${base}${sep}user=${encodeURIComponent(state.userProfile)}${tok}`;
@@ -1545,7 +1554,7 @@
     async function cacheMediaUrl(mediaUrl) {
       if (!mediaUrl || mediaUrl.startsWith('idb://') || !('caches' in window)) return;
       const cache = await caches.open(CACHE_NAME);
-      const res = await fetch(apiUrl(mediaUrl));
+      const res = await fetch(streamApiUrl(mediaUrl));
       if (!res.ok) throw new Error('Error cacheando');
       await cache.put(mediaUrl, res);
       state.offlineUrls.add(mediaUrl);
@@ -1573,6 +1582,7 @@
       try {
         const res = await fetch(apiUrl('/api/info'));
         const data = await res.json();
+        state.bridgeUrl = data.bridgeUrl || '';
         const srv = data.library;
         const srvEmpty = !srv || (!(srv.tracks || []).length && (srv.playlists || []).every((p) => !p.trackIds || !p.trackIds.length));
         const cachedHasData = cached && ((cached.tracks || []).length > 0 || (cached.playlists || []).length > 1 || (cached.playlists || []).some((p) => p.trackIds && p.trackIds.length));
@@ -2018,7 +2028,7 @@
           if (hit) return URL.createObjectURL(await hit.blob());
         } catch (_) {}
       }
-      return apiUrl(track.mediaUrl);
+      return streamApiUrl(track.mediaUrl);
     }
 
     async function playTrack(list, idx) {
