@@ -2173,7 +2173,7 @@
           cacheMediaUrl(targetUrl).then(() => renderAll()).catch(() => {});
         }, 1200);
       }
-      [list[idx + 1], list[idx + 2]].forEach((nextTr) => {
+      [list[idx + 1], list[idx + 2], list[idx + 3]].forEach((nextTr) => {
         if (nextTr && nextTr.isStream) {
           fetch(apiUrl('/api/prefetch'), {
             method: 'POST',
@@ -2362,7 +2362,7 @@
         if ($('loadMoreSearchBtn')) $('loadMoreSearchBtn').classList.toggle('hidden', !searchHasMore);
         renderSearch();
         if (!append && batch.length) {
-          batch.slice(0, 4).forEach((r) => {
+          batch.slice(0, 6).forEach((r) => {
             fetch(apiUrl('/api/prefetch'), {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ id: r.id, q: `${r.title} ${r.artist}` })

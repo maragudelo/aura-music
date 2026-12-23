@@ -1473,27 +1473,20 @@ const server = http.createServer(async (req, res) => {
           .catch(() => [])
       : Promise.resolve([]);
 
-    // En PC local: búsqueda YouTube nativa en <0.5s (sin esperar 10s de yt-dlp)
-    if (!isUrl && !process.env.RENDER && offset === 0) {
+    // En PC local o Render: búsqueda YouTube nativa + Deezer/iTunes en paralelo (<0.5s) y caché 10 min
+    if (!isUrl && offset === 0) {
       try {
-        const ytItems = await fastSearchYouTube(q, limit);
-        if (ytItems.length) {
-          Promise.all(ytItems.slice(0, 10).map(async (it) => {
-            const off = await fetchOfficialCover(it.title, it.artist);
-            if (off) it.thumbnail = off;
-          })).catch(() => {});
-          const merged = [...ytItems.slice(0, 6), ...((await Promise.race([scPromise, new Promise((r) => setTimeout(() => r([]), 1500))])) || []), ...ytItems.slice(6)];
-          global.__searchCache.set(sCacheKey, { exp: Date.now() + 10 * 60 * 1000, items: merged });
-          return sendJson(res, 200, { items: merged });
-        }
-      } catch (_) {}
-    }
-
-    if (!isUrl && process.env.RENDER) {
-      try {
-        const [rows, scRows] = await Promise.all([
+        const [mainRows, scRows] = await Promise.all([
           Promise.any([
-            fetchHttpsJson(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=${limit}&index=${offset}`, 3000).then((dz) => {
+            fastSearchYouTube(q, limit).then((arr) => {
+              if (!arr.length) throw new Error('empty');
+              Promise.all(arr.slice(0, 10).map(async (it) => {
+                const off = await fetchOfficialCover(it.title, it.artist);
+                if (off) it.thumbnail = off;
+              })).catch(() => {});
+              return arr;
+            }),
+            fetchHttpsJson(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=${limit}&index=${offset}`, 2500).then((dz) => {
               const arr = (dz && Array.isArray(dz.data) ? dz.data : []).map((r) => ({
                 id: 'sp',
                 title: r.title || 'Sin título',
@@ -1506,7 +1499,7 @@ const server = http.createServer(async (req, res) => {
               if (!arr.length) throw new Error('empty');
               return arr;
             }),
-            fetchHttpsJson(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=${limit}&offset=${offset}`, 3000).then((itunes) => {
+            fetchHttpsJson(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=${limit}&offset=${offset}`, 2500).then((itunes) => {
               const arr = (itunes && Array.isArray(itunes.results) ? itunes.results : []).map((r) => ({
                 id: 'sp',
                 title: r.trackName || 'Sin título',
@@ -1520,13 +1513,13 @@ const server = http.createServer(async (req, res) => {
               return arr;
             })
           ]),
-          scPromise
+          Promise.race([scPromise, new Promise((r) => setTimeout(() => r([]), process.env.RENDER ? 2500 : 1500))])
         ]);
-        const merged = [];
-        const topYt = (rows || []).slice(0, 6);
-        const restYt = (rows || []).slice(6);
-        merged.push(...topYt, ...(scRows || []), ...restYt);
-        if (merged.length) return sendJson(res, 200, { items: merged });
+        const merged = [...(mainRows || []).slice(0, 6), ...(scRows || []), ...(mainRows || []).slice(6)];
+        if (merged.length) {
+          global.__searchCache.set(sCacheKey, { exp: Date.now() + 10 * 60 * 1000, items: merged });
+          return sendJson(res, 200, { items: merged });
+        }
       } catch (_) {}
     }
     const searchWindow = offset + limit <= 40 ? 40 : Math.min(200, offset + limit + 20);
