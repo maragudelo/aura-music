@@ -569,6 +569,31 @@ async function scFastDirect(cleanQ, wantsRemix) {
   throw new Error('No SC stream url');
 }
 
+async function scSearchFast(q, limit = 6) {
+  try {
+    const cid = await getScClientId();
+    if (!cid) return [];
+    const data = await fetchHttpsJson(`https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(q)}&client_id=${cid}&limit=10`, 2500);
+    const col = (data && Array.isArray(data.collection)) ? data.collection : [];
+    const all = col.map((tr) => {
+      const thumb = tr.artwork_url ? String(tr.artwork_url).replace('-large', '-t500x500') : '';
+      return {
+        id: 'sc_' + (tr.id || crypto.createHash('md5').update(tr.permalink_url || tr.title || '').digest('hex').slice(0, 8)),
+        title: tr.title || 'Sin título',
+        artist: (tr.user && tr.user.username) || 'SoundCloud',
+        duration: Math.round((tr.duration || 0) / 1000),
+        thumbnail: thumb,
+        url: tr.permalink_url || '',
+        source: 'SoundCloud'
+      };
+    });
+    const full = all.filter((x) => x.duration > 45);
+    return (full.length ? full : all).slice(0, limit);
+  } catch (_) {
+    return [];
+  }
+}
+
 const streamUrlCache = new Map();
 
 async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
@@ -629,38 +654,6 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
       }))
     : Promise.reject(new Error('No ytId'));
 
-  const scRace = cleanQ
-    ? (async () => {
-        const wantsRemix = /\b(remix|slowed|sped up|nightcore|cover|karaoke)\b/i.test(cleanQ);
-        const out = await spawnYtDlpRaw([
-          '-f', 'bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http][ext=mp3]/bestaudio[protocol^=http]',
-          '--print', '%(duration)s %(title)s ||| %(url)s',
-          '--no-warnings',
-          '--ignore-errors',
-          '--playlist-end', '5',
-          `scsearch5:${cleanQ}`
-        ], 14000);
-        const candidates = out.trim().split(/\r?\n/).map((l) => {
-          const sep = l.indexOf(' ||| ');
-          if (sep < 0) return null;
-          const left = l.slice(0, sep).trim();
-          const sp = left.indexOf(' ');
-          const dur = sp > 0 ? (Number(left.slice(0, sp)) || 0) : 0;
-          const titleTxt = sp > 0 ? left.slice(sp + 1) : left;
-          const u = l.slice(sep + 5).trim();
-          const isRemix = /\b(remix|slowed|sped up|nightcore|cover|karaoke|8d|reverb|mashup)\b/i.test(titleTxt);
-          return (/^https?:\/\//i.test(u) && !u.includes('.m3u8')) ? { dur, isRemix, url: u } : null;
-        }).filter(Boolean);
-        const picked =
-          (!wantsRemix && candidates.find((c) => c.dur > 45 && !c.isRemix)) ||
-          candidates.find((c) => c.dur > 45) ||
-          (!wantsRemix && candidates.find((c) => !c.isRemix)) ||
-          candidates[0];
-        if (picked && picked.url) return picked.url;
-        throw new Error('No SC');
-      })()
-    : Promise.reject(new Error('No query'));
-
   const scFastRace = cleanQ
     ? scFastDirect(cleanQ, /\b(remix|slowed|sped up|nightcore|cover|karaoke)\b/i.test(cleanQ))
     : Promise.reject(new Error('No query'));
@@ -673,11 +666,37 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
     }
   } catch (_) {}
 
+  // Solo usar yt-dlp scsearch5 como último respaldo si fallaron scFastDirect y Piped/Invidious
+  if (!cleanQ) return '';
   try {
-    const winner = await scRace;
-    if (winner) {
-      streamUrlCache.set(cacheKey, { url: winner, exp: Date.now() + 15 * 60 * 1000 });
-      return winner;
+    const wantsRemix = /\b(remix|slowed|sped up|nightcore|cover|karaoke)\b/i.test(cleanQ);
+    const out = await spawnYtDlpRaw([
+      '-f', 'bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http][ext=mp3]/bestaudio[protocol^=http]',
+      '--print', '%(duration)s %(title)s ||| %(url)s',
+      '--no-warnings',
+      '--ignore-errors',
+      '--playlist-end', '5',
+      `scsearch5:${cleanQ}`
+    ], 14000);
+    const candidates = out.trim().split(/\r?\n/).map((l) => {
+      const sep = l.indexOf(' ||| ');
+      if (sep < 0) return null;
+      const left = l.slice(0, sep).trim();
+      const sp = left.indexOf(' ');
+      const dur = sp > 0 ? (Number(left.slice(0, sp)) || 0) : 0;
+      const titleTxt = sp > 0 ? left.slice(sp + 1) : left;
+      const u = l.slice(sep + 5).trim();
+      const isRemix = /\b(remix|slowed|sped up|nightcore|cover|karaoke|8d|reverb|mashup)\b/i.test(titleTxt);
+      return (/^https?:\/\//i.test(u) && !u.includes('.m3u8')) ? { dur, isRemix, url: u } : null;
+    }).filter(Boolean);
+    const picked =
+      (!wantsRemix && candidates.find((c) => c.dur > 45 && !c.isRemix)) ||
+      candidates.find((c) => c.dur > 45) ||
+      (!wantsRemix && candidates.find((c) => !c.isRemix)) ||
+      candidates[0];
+    if (picked && picked.url) {
+      streamUrlCache.set(cacheKey, { url: picked.url, exp: Date.now() + 15 * 60 * 1000 });
+      return picked.url;
     }
   } catch (_) {}
   return '';
@@ -1503,26 +1522,7 @@ const server = http.createServer(async (req, res) => {
     if (sHit && sHit.exp > Date.now()) return sendJson(res, 200, { items: sHit.items });
 
     const scPromise = (!isUrl && offset === 0)
-      ? spawnYtDlpRaw(['--dump-json', '--flat-playlist', '--no-warnings', `scsearch8:${q}`], 12000)
-          .then((out) => {
-            const all = out.trim().split(/\r?\n/).filter(Boolean).map((line) => {
-              try {
-                const j = JSON.parse(line);
-                return {
-                  id: 'sc_' + (j.id || crypto.createHash('md5').update(j.webpage_url || j.title || '').digest('hex').slice(0, 8)),
-                  title: j.title || 'Sin título',
-                  artist: j.uploader || j.channel || 'SoundCloud',
-                  duration: Math.round(j.duration || 0),
-                  thumbnail: (j.thumbnails && j.thumbnails.length) ? j.thumbnails[j.thumbnails.length - 1].url : '',
-                  url: j.webpage_url || '',
-                  source: 'SoundCloud'
-                };
-              } catch (_) { return null; }
-            }).filter(Boolean);
-            const full = all.filter((x) => x.duration > 45);
-            return (full.length ? full : all).slice(0, 6);
-          })
-          .catch(() => [])
+      ? scSearchFast(q, 6)
       : Promise.resolve([]);
 
     // En PC local o Render: búsqueda YouTube nativa + Deezer/iTunes en paralelo (<0.5s) y caché 10 min
