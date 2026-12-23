@@ -565,84 +565,66 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
     } catch (_) {}
   }
 
-  if (ytId) {
-    const candidates = [
-      { type: 'piped', url: `https://pipedapi.kavin.rocks/streams/${ytId}` },
-      { type: 'piped', url: `https://pipedapi.adminforge.de/streams/${ytId}` },
-      { type: 'inv', url: `https://inv.nadeko.net/api/v1/videos/${ytId}` },
-      { type: 'inv', url: `https://invidious.nerdvpn.de/api/v1/videos/${ytId}` }
-    ];
-    try {
-      const audioUrl = await Promise.any(candidates.map(async (c) => {
+  const pipedRace = ytId
+    ? Promise.any([
+        { type: 'piped', url: `https://pipedapi.kavin.rocks/streams/${ytId}` },
+        { type: 'piped', url: `https://pipedapi.adminforge.de/streams/${ytId}` },
+        { type: 'inv', url: `https://inv.nadeko.net/api/v1/videos/${ytId}` },
+        { type: 'inv', url: `https://invidious.nerdvpn.de/api/v1/videos/${ytId}` }
+      ].map(async (c) => {
         const data = await fetchHttpsJson(c.url, 3000);
         if (c.type === 'piped') {
           const streams = (data && Array.isArray(data.audioStreams)) ? data.audioStreams : [];
           const best = streams.find((s) => s.mimeType && s.mimeType.includes('mp4') && s.url) || streams.find((s) => s.url);
-          if (best && best.url) return best.url;
+          if (best && best.url && !best.url.includes('.m3u8')) return best.url;
         } else {
           const fmts = (data && Array.isArray(data.adaptiveFormats)) ? data.adaptiveFormats : [];
           const best = fmts.find((f) => f.type && f.type.includes('audio/mp4') && f.url) || fmts.find((f) => f.type && f.type.startsWith('audio/') && f.url);
-          if (best && best.url) return best.url;
+          if (best && best.url && !best.url.includes('.m3u8')) return best.url;
         }
         throw new Error('No audio');
-      }));
-      if (audioUrl && !audioUrl.includes('.m3u8')) {
-        streamUrlCache.set(cacheKey, { url: audioUrl, exp: Date.now() + 15 * 60 * 1000 });
-        return audioUrl;
-      }
-    } catch (_) {}
-  }
+      }))
+    : Promise.reject(new Error('No ytId'));
 
-  if (cleanQ) {
-    // Buscar directo en Piped (YouTube Music) si no teníamos YouTube ID
-    if (!ytId) {
-      try {
-        const sr = await fetchHttpsJson(`https://pipedapi.kavin.rocks/search?q=${encodeURIComponent(cleanQ)}&filter=music_songs`, 2500);
-        const firstUrl = sr && Array.isArray(sr.items) && sr.items[0] && sr.items[0].url;
-        const m = /v=([a-zA-Z0-9_-]{11})/.exec(String(firstUrl || ''));
-        if (m) {
-          const st = await fetchHttpsJson(`https://pipedapi.kavin.rocks/streams/${m[1]}`, 2500);
-          const streams = (st && Array.isArray(st.audioStreams)) ? st.audioStreams : [];
-          const best = streams.find((s) => s.mimeType && s.mimeType.includes('mp4') && s.url) || streams.find((s) => s.url);
-          if (best && best.url && !best.url.includes('.m3u8')) {
-            streamUrlCache.set(cacheKey, { url: best.url, exp: Date.now() + 15 * 60 * 1000 });
-            return best.url;
-          }
-        }
-      } catch (_) {}
+  const scRace = cleanQ
+    ? (async () => {
+        const wantsRemix = /\b(remix|slowed|sped up|nightcore|cover|karaoke)\b/i.test(cleanQ);
+        const out = await spawnYtDlpRaw([
+          '-f', 'bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http][ext=mp3]/bestaudio[protocol^=http]',
+          '--print', '%(duration)s %(title)s ||| %(url)s',
+          '--no-warnings',
+          '--ignore-errors',
+          '--playlist-end', '5',
+          `scsearch5:${cleanQ}`
+        ], 14000);
+        const candidates = out.trim().split(/\r?\n/).map((l) => {
+          const sep = l.indexOf(' ||| ');
+          if (sep < 0) return null;
+          const left = l.slice(0, sep).trim();
+          const sp = left.indexOf(' ');
+          const dur = sp > 0 ? (Number(left.slice(0, sp)) || 0) : 0;
+          const titleTxt = sp > 0 ? left.slice(sp + 1) : left;
+          const u = l.slice(sep + 5).trim();
+          const isRemix = /\b(remix|slowed|sped up|nightcore|cover|karaoke|8d|reverb|mashup)\b/i.test(titleTxt);
+          return (/^https?:\/\//i.test(u) && !u.includes('.m3u8')) ? { dur, isRemix, url: u } : null;
+        }).filter(Boolean);
+        const picked =
+          (!wantsRemix && candidates.find((c) => c.dur > 45 && !c.isRemix)) ||
+          candidates.find((c) => c.dur > 45) ||
+          (!wantsRemix && candidates.find((c) => !c.isRemix)) ||
+          candidates[0];
+        if (picked && picked.url) return picked.url;
+        throw new Error('No SC');
+      })()
+    : Promise.reject(new Error('No query'));
+
+  try {
+    const winner = await Promise.any([pipedRace, scRace]);
+    if (winner) {
+      streamUrlCache.set(cacheKey, { url: winner, exp: Date.now() + 15 * 60 * 1000 });
+      return winner;
     }
-    try {
-      const wantsRemix = /\b(remix|slowed|sped up|nightcore|cover|karaoke)\b/i.test(cleanQ);
-      const out = await spawnYtDlpRaw([
-        '-f', 'bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http][ext=mp3]/bestaudio[protocol^=http]',
-        '--print', '%(duration)s %(title)s ||| %(url)s',
-        '--no-warnings',
-        '--ignore-errors',
-        '--playlist-end', '5',
-        `scsearch5:${cleanQ}`
-      ], 14000);
-      const candidates = out.trim().split(/\r?\n/).map((l) => {
-        const sep = l.indexOf(' ||| ');
-        if (sep < 0) return null;
-        const left = l.slice(0, sep).trim();
-        const sp = left.indexOf(' ');
-        const dur = sp > 0 ? (Number(left.slice(0, sp)) || 0) : 0;
-        const titleTxt = sp > 0 ? left.slice(sp + 1) : left;
-        const u = l.slice(sep + 5).trim();
-        const isRemix = /\b(remix|slowed|sped up|nightcore|cover|karaoke|8d|reverb|mashup)\b/i.test(titleTxt);
-        return (/^https?:\/\//i.test(u) && !u.includes('.m3u8')) ? { dur, isRemix, url: u } : null;
-      }).filter(Boolean);
-      const picked =
-        (!wantsRemix && candidates.find((c) => c.dur > 45 && !c.isRemix)) ||
-        candidates.find((c) => c.dur > 45) ||
-        (!wantsRemix && candidates.find((c) => !c.isRemix)) ||
-        candidates[0];
-      if (picked && picked.url) {
-        streamUrlCache.set(cacheKey, { url: picked.url, exp: Date.now() + 15 * 60 * 1000 });
-        return picked.url;
-      }
-    } catch (_) {}
-  }
+  } catch (_) {}
   return '';
 }
 
@@ -693,7 +675,8 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
   };
   const p = (async () => {
     const isSpSearch = String(targetUrl || '').startsWith('ytsearch');
-    if (!isSpSearch) {
+    const skipBlockedYt = Boolean(process.env.RENDER && !process.env.PROXY_URL);
+    if (!isSpSearch && !skipBlockedYt) {
       try {
         await runYtDlp([
           '-f', 'bestaudio[ext=m4a]/bestaudio',
@@ -718,24 +701,26 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
       }
     }
 
-    // Capa 3: Versión alternativa en YouTube / YouTube Music (audio oficial)
+    // Capa 3: Versión alternativa en YouTube / YouTube Music (solo si no está bloqueado en nube sin proxy)
     const cleanQ = [...new Set(String(fallbackQ || '').split(/\s+/).filter(Boolean))].join(' ');
     if (cleanQ) {
-      try {
-        await spawnYtDlpRaw([
-          '--js-runtimes', 'node',
-          '--extractor-args', 'youtube:player_client=tv,web_embedded,mweb',
-          '-f', 'bestaudio[ext=m4a]/bestaudio',
-          '--max-downloads', '1',
-          '--ignore-errors',
-          '--no-warnings',
-          '-o', outPath,
-          `ytsearch2:${cleanQ} official audio`
-        ], process.env.RENDER ? 5000 : 10000);
-        const hit3 = findCachedStreamFile(cacheKey);
-        if (hit3) return hit3;
-      } catch (e3) { console.error('[Capa3]', e3.message); }
-      cleanPartial();
+      if (!skipBlockedYt) {
+        try {
+          await spawnYtDlpRaw([
+            '--js-runtimes', 'node',
+            '--extractor-args', 'youtube:player_client=tv,web_embedded,mweb',
+            '-f', 'bestaudio[ext=m4a]/bestaudio',
+            '--max-downloads', '1',
+            '--ignore-errors',
+            '--no-warnings',
+            '-o', outPath,
+            `ytsearch2:${cleanQ} official audio`
+          ], 10000);
+          const hit3 = findCachedStreamFile(cacheKey);
+          if (hit3) return hit3;
+        } catch (e3) { console.error('[Capa3]', e3.message); }
+        cleanPartial();
+      }
 
       // Capa 4: Respaldo rápido en la nube (scsearch3 sin match-filter lento)
       try {
