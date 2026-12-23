@@ -1536,6 +1536,11 @@ const server = http.createServer(async (req, res) => {
           Promise.race([scPromise, new Promise((r) => setTimeout(() => r([]), process.env.RENDER ? 2500 : 1500))])
         ]);
         const merged = [...(mainRows || []).slice(0, 6), ...(scRows || []), ...(mainRows || []).slice(6)];
+        const wantsRemixSearch = /\b(remix|slowed|sped up|nightcore|cover|karaoke|8d)\b/i.test(q);
+        if (!wantsRemixSearch) {
+          const isRemixTitle = (t) => /\b(remix|slowed|sped up|nightcore|cover|karaoke|8d|reverb|mashup)\b/i.test(String(t || ''));
+          merged.sort((a, b) => Number(isRemixTitle(a.title)) - Number(isRemixTitle(b.title)));
+        }
         if (merged.length) {
           global.__searchCache.set(sCacheKey, { exp: Date.now() + 10 * 60 * 1000, items: merged });
           return sendJson(res, 200, { items: merged });
