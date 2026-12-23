@@ -2975,6 +2975,7 @@
         $('spotifyImportMsg').textContent = `"${data.playlistName}" migrada (${data.count} canciones).`;
         e.target.value = '';
         renderAll();
+        setTimeout(() => { fetch(apiUrl('/api/covers/enrich'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.json()).then((ed) => { if (ed.ok && ed.library) { state.library = ed.library; localStorage.setItem(lsLibKey(), JSON.stringify(state.library)); renderAll(); } }).catch(() => {}); }, 200);
       } catch (err) {
         $('spotifyLikesModalMsg').textContent = 'Error: ' + err.message;
         $('spotifyImportMsg').textContent = 'Error: ' + err.message;

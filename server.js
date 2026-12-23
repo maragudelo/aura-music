@@ -1366,23 +1366,15 @@ const server = http.createServer(async (req, res) => {
       lib.playlists.unshift(pl);
     }
 
-    // Buscar carátulas oficiales cuadradas en paralelo para las primeras 25 pistas importadas
-    const coverTargets = itemsToAdd.slice(0, 25);
-    await Promise.all(coverTargets.map(async (item) => {
-      item.thumbnail = await fetchOfficialCover(item.title, item.artist);
-    }));
-
     for (const item of itemsToAdd) {
       const trackId = 'sp_' + crypto.createHash('md5').update(item.title + item.artist).digest('hex').slice(0, 12);
       const ex = lib.tracks.find((t) => t.trackId === trackId);
       if (!ex) {
         lib.tracks.push({
-          trackId, id: 'sp', mode: 'audio', title: item.title, artist: item.artist, thumbnail: item.thumbnail || '',
+          trackId, id: 'sp', mode: 'audio', title: item.title, artist: item.artist, thumbnail: '',
           sizeMB: 'Stream', mediaUrl: `/api/stream?id=sp&q=${encodeURIComponent(item.title + ' ' + item.artist)}`,
           isStream: true, addedAt: new Date().toISOString()
         });
-      } else if (!ex.thumbnail && item.thumbnail) {
-        ex.thumbnail = item.thumbnail;
       }
       if (!pl.trackIds.includes(trackId)) pl.trackIds.push(trackId);
     }
