@@ -1194,7 +1194,7 @@
       token: localStorage.getItem(LS_TOKEN) || '',
       currentUser: (() => { try { return JSON.parse(localStorage.getItem(LS_USER_OBJ) || 'null'); } catch { return null; } })(),
       userProfile: new URLSearchParams(location.search).get('user') || localStorage.getItem(LS_USER) || 'maria',
-      apiBase: localStorage.getItem(LS_CLOUD_URL) || '',
+      apiBase: (location.hostname.endsWith('onrender.com') || location.hostname.endsWith('ts.net') || location.hostname.startsWith('192.168.')) ? '' : (localStorage.getItem(LS_CLOUD_URL) || ''),
       bridgeUrl: '',
       library: { tracks: [], playlists: [{ id: 'fav', name: 'Favoritas', trackIds: [] }] },
       localTracks: [],
@@ -2702,7 +2702,8 @@
     };
     $('copyInviteBtn').onclick = async () => {
       const myU = $('mySocialId').textContent || '';
-      const msg = `Entra a AURA Music conmigo: ${location.origin}/ — Inicia sesión con tu correo y agrégame como amiga: ${myU}`;
+      const shareOrigin = (location.hostname.startsWith('192.168.') || location.hostname === 'localhost') ? 'https://aura-music-hsxb.onrender.com' : location.origin;
+      const msg = `Entra a AURA Music conmigo: ${shareOrigin}/ — Inicia sesión con tu correo y agrégame como amiga: ${myU}`;
       try {
         await navigator.clipboard.writeText(msg);
         $('addFriendMsg').textContent = 'Invitación copiada. Pégasela por WhatsApp a tu novio o amigos.';
