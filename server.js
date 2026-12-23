@@ -486,7 +486,7 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
           '--no-playlist',
           '--no-warnings',
           ytTarget
-        ], 8000);
+        ], 15000);
         const urlLine = out.trim().split(/\r?\n/).find((l) => /^https?:\/\//i.test(l) && !l.includes('.m3u8'));
         if (urlLine) {
           streamUrlCache.set(cacheKey, { url: urlLine.trim(), exp: Date.now() + 15 * 60 * 1000 });

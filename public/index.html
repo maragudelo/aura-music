@@ -236,7 +236,7 @@
       overflow: hidden;
     }
     .marquee-inner { display: inline-block; will-change: transform; }
-    .is-scrolling .marquee-inner { animation: auraSlide 7s ease-in-out infinite alternate; }
+    .is-scrolling .marquee-inner { animation: auraSlide var(--scroll-dur, 8s) linear infinite alternate; }
     @keyframes auraSlide {
       0%, 18% { transform: translateX(0); }
       82%, 100% { transform: translateX(var(--scroll-dist, 0px)); }
@@ -1711,7 +1711,9 @@
           if (!inner) return;
           const diff = inner.scrollWidth - el.clientWidth;
           if (diff > 6) {
-            el.style.setProperty('--scroll-dist', `-${diff + 14}px`);
+            const dist = diff + 14;
+            el.style.setProperty('--scroll-dist', `-${dist}px`);
+            el.style.setProperty('--scroll-dur', `${Math.max(8, Math.round(dist / 22))}s`);
             el.classList.add('is-scrolling');
           }
         });
