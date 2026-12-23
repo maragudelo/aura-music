@@ -47,7 +47,7 @@ function loadLibrary(user) {
 }
 
 const HOME_BRIDGE_URL = (process.env.HOME_BRIDGE_URL || (process.env.RENDER ? 'https://aura-music.tail764cd6.ts.net' : '')).replace(/\/+$/, '');
-let bridgeState = { checkedAt: 0, online: false };
+let bridgeState = { checkedAt: 0, online: false, localUrl: '' };
 
 async function isHomeBridgeOnline() {
   if (!HOME_BRIDGE_URL) return false;
@@ -58,6 +58,7 @@ async function isHomeBridgeOnline() {
     const r = await fetch(`${HOME_BRIDGE_URL}/api/health`, { signal: AbortSignal.timeout(1200) });
     const d = await r.json().catch(() => null);
     bridgeState.online = !!(r.ok && d && d.ok && !d.cloud);
+    if (d && d.localUrl) bridgeState.localUrl = d.localUrl;
   } catch (_) {
     bridgeState.online = false;
   }
@@ -687,7 +688,8 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/health') {
-    return sendJson(res, 200, { ok: true, cloud: Boolean(process.env.PORT) });
+    const isCloud = Boolean(process.env.PORT);
+    return sendJson(res, 200, { ok: true, cloud: isCloud, localUrl: isCloud ? '' : `http://${getLocalIP()}:${PORT}` });
   }
 
   // 0b) Pre-cargar siguiente canción para que suene sin demora
@@ -1026,6 +1028,7 @@ const server = http.createServer(async (req, res) => {
       port: PORT,
       user: reqUser,
       bridgeUrl: bridgeOnline ? HOME_BRIDGE_URL : '',
+      localUrl: process.env.PORT ? (bridgeState.localUrl || '') : `http://${getLocalIP()}:${PORT}`,
       library: loadLibrary(reqUser)
     });
   }

@@ -1150,6 +1150,12 @@
         <option value="0">Desactivado (Ahorrar almacenamiento)</option>
       </select>
       <button class="btn-glass" id="clearOfflineCacheBtn" style="font-size:0.8rem;color:#F87171;">Liberar todo el almacenamiento Offline</button>
+      <p style="margin:6px 0 0;font-size:0.82rem;color:var(--muted);">Cambiar velocidad / conexión:</p>
+      <div style="display:grid;gap:6px;">
+        <a id="wifiFastBtn" href="#" class="btn-gold hidden" style="text-align:center;text-decoration:none;font-size:0.8rem;">WiFi de Casa (Instantáneo)</a>
+        <a href="https://aura-music.tail764cd6.ts.net/" class="btn-glass" style="text-align:center;text-decoration:none;font-size:0.8rem;">PC Directo (Fuera de casa)</a>
+        <a href="https://aura-music-hsxb.onrender.com/" class="btn-glass" style="text-align:center;text-decoration:none;font-size:0.8rem;">Nube 24/7 (PC apagado)</a>
+      </div>
       <div id="settingsMsg" style="font-size:0.78rem;color:var(--gold);"></div>
     </div>
   </div>
@@ -1587,6 +1593,12 @@
         const res = await fetch(apiUrl('/api/info'));
         const data = await res.json();
         state.bridgeUrl = data.bridgeUrl || '';
+        const lUrl = data.localUrl || localStorage.getItem('mi_spotify_local_wifi_url') || '';
+        if (data.localUrl) localStorage.setItem('mi_spotify_local_wifi_url', data.localUrl);
+        if (lUrl && $('wifiFastBtn')) {
+          $('wifiFastBtn').href = lUrl;
+          $('wifiFastBtn').classList.remove('hidden');
+        }
         const srv = data.library;
         const srvEmpty = !srv || (!(srv.tracks || []).length && (srv.playlists || []).every((p) => !p.trackIds || !p.trackIds.length));
         const cachedHasData = cached && ((cached.tracks || []).length > 0 || (cached.playlists || []).length > 1 || (cached.playlists || []).some((p) => p.trackIds && p.trackIds.length));
