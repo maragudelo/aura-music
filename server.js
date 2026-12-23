@@ -552,21 +552,20 @@ async function scFastDirect(cleanQ, wantsRemix) {
   const col = (data && Array.isArray(data.collection)) ? data.collection : [];
   const isRemixTitle = (t) => /\b(remix|slowed|sped up|nightcore|cover|karaoke|8d|reverb|mashup)\b/i.test(String(t || ''));
   const candidates = col.map((tr) => {
+    if (!tr || tr.streamable === false || tr.policy === 'SNIP' || tr.monetization_model === 'SUB_HIGH_TIER') return null;
     const trans = (tr.media && Array.isArray(tr.media.transcodings)) ? tr.media.transcodings : [];
-    const prog = trans.find((t) => t.format && t.format.protocol === 'progressive' && !t.snipped);
+    const prog = trans.find((t) => t.format && t.format.protocol === 'progressive' && !t.snipped && t.url && !t.url.includes('/preview'));
     const dur = Math.round((tr.duration || 0) / 1000);
-    return prog ? { progUrl: prog.url, dur, isRemix: isRemixTitle(tr.title), policy: tr.policy } : null;
-  }).filter((x) => x && x.policy !== 'SNIP');
+    return (prog && dur > 45) ? { progUrl: prog.url, dur, isRemix: isRemixTitle(tr.title), policy: tr.policy } : null;
+  }).filter(Boolean);
   const picked =
-    (!wantsRemix && candidates.find((c) => c.dur > 45 && !c.isRemix)) ||
-    candidates.find((c) => c.dur > 45) ||
     (!wantsRemix && candidates.find((c) => !c.isRemix)) ||
     candidates[0];
-  if (!picked) throw new Error('No progressive SC');
+  if (!picked) throw new Error('No full SC track');
   const sep = picked.progUrl.includes('?') ? '&' : '?';
   const res = await fetchHttpsJson(`${picked.progUrl}${sep}client_id=${cid}`, 2000);
-  if (res && res.url) return res.url;
-  throw new Error('No SC stream url');
+  if (res && res.url && !res.url.includes('/preview')) return res.url;
+  throw new Error('No full SC stream url');
 }
 
 async function scSearchFast(q, limit = 6) {
@@ -576,6 +575,10 @@ async function scSearchFast(q, limit = 6) {
     const data = await fetchHttpsJson(`https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(q)}&client_id=${cid}&limit=10`, 2500);
     const col = (data && Array.isArray(data.collection)) ? data.collection : [];
     const all = col.map((tr) => {
+      if (!tr || tr.streamable === false || tr.policy === 'SNIP' || tr.monetization_model === 'SUB_HIGH_TIER') return null;
+      const trans = (tr.media && Array.isArray(tr.media.transcodings)) ? tr.media.transcodings : [];
+      const hasFull = trans.some((t) => !t.snipped && t.url && !t.url.includes('/preview'));
+      if (!hasFull) return null;
       const thumb = tr.artwork_url ? String(tr.artwork_url).replace('-large', '-t500x500') : '';
       return {
         id: 'sc_' + (tr.id || crypto.createHash('md5').update(tr.permalink_url || tr.title || '').digest('hex').slice(0, 8)),
@@ -586,7 +589,7 @@ async function scSearchFast(q, limit = 6) {
         url: tr.permalink_url || '',
         source: 'SoundCloud'
       };
-    });
+    }).filter(Boolean);
     const full = all.filter((x) => x.duration > 45);
     return (full.length ? full : all).slice(0, limit);
   } catch (_) {
@@ -1519,7 +1522,7 @@ const server = http.createServer(async (req, res) => {
     if (sHit && sHit.exp > Date.now()) return sendJson(res, 200, { items: sHit.items });
 
     const scPromise = (!isUrl && offset === 0)
-      ? scSearchFast(q, 6)
+      ? Promise.race([scSearchFast(q, 6), new Promise((r) => setTimeout(() => r([]), 2500))])
       : Promise.resolve([]);
 
     // En PC local o Render: búsqueda YouTube nativa + Deezer/iTunes en paralelo (<0.5s) y caché 10 min
