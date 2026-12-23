@@ -463,6 +463,29 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
 
   const ytMatch = /(?:v=|\/)([a-zA-Z0-9_-]{11})(?:[&?]|$)/.exec(String(targetUrl || ''));
   const ytId = ytMatch ? ytMatch[1] : (cacheKey && cacheKey.length === 11 ? cacheKey : '');
+  const cleanQ = [...new Set(String(fallbackQ || '').split(/\s+/).filter(Boolean))].join(' ');
+
+  // En PC local (IP residencial), extraer URL directa de YouTube al instante (1-2s) sin esperar descarga completa
+  if (!process.env.RENDER) {
+    try {
+      const ytTarget = ytId ? `https://www.youtube.com/watch?v=${ytId}` : (cleanQ ? `ytsearch1:${cleanQ}` : '');
+      if (ytTarget) {
+        const out = await runYtDlp([
+          '-f', 'bestaudio[ext=m4a][protocol^=http]/bestaudio[protocol^=http]/bestaudio',
+          '-g',
+          '--no-playlist',
+          '--no-warnings',
+          ytTarget
+        ], 8000);
+        const urlLine = out.trim().split(/\r?\n/).find((l) => /^https?:\/\//i.test(l) && !l.includes('.m3u8'));
+        if (urlLine) {
+          streamUrlCache.set(cacheKey, { url: urlLine.trim(), exp: Date.now() + 15 * 60 * 1000 });
+          return urlLine.trim();
+        }
+      }
+    } catch (_) {}
+  }
+
   if (ytId) {
     const candidates = [
       { type: 'piped', url: `https://pipedapi.kavin.rocks/streams/${ytId}` },
@@ -491,7 +514,6 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
     } catch (_) {}
   }
 
-  const cleanQ = [...new Set(String(fallbackQ || '').split(/\s+/).filter(Boolean))].join(' ');
   if (cleanQ) {
     // Buscar directo en Piped (YouTube Music) si no teníamos YouTube ID
     if (!ytId) {
@@ -556,7 +578,7 @@ function proxyRemoteAudio(req, res, remoteUrl) {
       r.on('end', resolve);
       r.on('error', reject);
     });
-    up.setTimeout(12000, () => up.destroy(new Error('Upstream timeout')));
+    up.setTimeout(30000, () => up.destroy(new Error('Upstream timeout')));
     up.on('error', reject);
   });
 }
