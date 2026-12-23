@@ -228,13 +228,18 @@
       background: #1A0E12;
       flex-shrink: 0;
     }
-    .track-info { flex: 1; min-width: 0; cursor: pointer; }
+    .track-info { flex: 1; min-width: 0; cursor: pointer; overflow: hidden; }
     .track-title {
       font-weight: 600;
       font-size: 0.93rem;
       white-space: nowrap;
       overflow: hidden;
-      text-overflow: ellipsis;
+    }
+    .marquee-inner { display: inline-block; will-change: transform; }
+    .is-scrolling .marquee-inner { animation: auraSlide 7s ease-in-out infinite alternate; }
+    @keyframes auraSlide {
+      0%, 18% { transform: translateX(0); }
+      82%, 100% { transform: translateX(var(--scroll-dist, 0px)); }
     }
     .track-sub {
       font-size: 0.76rem;
@@ -1668,7 +1673,26 @@
     }
     document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 
-    function renderAll() { renderLibrary(); renderSearch(); renderPlaylists(); }
+    function applyMarquee() {
+      requestAnimationFrame(() => {
+        document.querySelectorAll('.track-title, #miniTitle, #heroTitle').forEach((el) => {
+          el.classList.remove('is-scrolling');
+          const txt = el.textContent || '';
+          if (!el.querySelector('.marquee-inner')) {
+            el.innerHTML = `<span class="marquee-inner">${esc(txt)}</span>`;
+          }
+          const inner = el.querySelector('.marquee-inner');
+          if (!inner) return;
+          const diff = inner.scrollWidth - el.clientWidth;
+          if (diff > 6) {
+            el.style.setProperty('--scroll-dist', `-${diff + 12}px`);
+            el.classList.add('is-scrolling');
+          }
+        });
+      });
+    }
+
+    function renderAll() { renderLibrary(); renderSearch(); renderPlaylists(); applyMarquee(); }
 
     function isTrackLiked(trackId) {
       const fav = (state.library.playlists || []).find((p) => p.id === 'fav') || (state.library.playlists || [])[0];
@@ -1756,7 +1780,7 @@
           <img class="cover" src="${tr.thumbnail || defaultThumbSvg()}" alt="" />
           <div class="track-info">
             <div class="track-title">${esc(tr.title)}</div>
-            <div class="track-sub">${esc(tr.artist)} · ${tr.mode === 'video' ? 'Video' : 'Audio'} · ${tr.sizeMB} MB</div>
+            <div class="track-sub">${esc(tr.artist)}${tr.duration ? ' · ' + fmtTime(tr.duration) : ''} · ${tr.mode === 'video' ? 'Video' : 'Audio'} · ${tr.sizeMB} MB</div>
           </div>
           <div style="display:flex;gap:6px;flex-shrink:0;">
             <button class="tactile-btn fav-btn" style="width:34px;height:34px;" title="Favorita">${liked ? SVG_HEART_FILLED : SVG_HEART_OUTLINE}</button>
@@ -1826,7 +1850,7 @@
           <img class="cover" src="${item.thumbnail || defaultThumbSvg()}" alt="" />
           <div class="track-info">
             <div class="track-title">${esc(item.title)}</div>
-            <div class="track-sub">${esc(item.artist)} · ${item.duration ? item.duration + 's · ' : ''}<span style="color:var(--gold);">${esc(item.source || 'YouTube')}</span></div>
+            <div class="track-sub">${esc(item.artist)}${item.duration ? ' · ' + fmtTime(item.duration) : ''} · <span style="color:var(--gold);">${esc(item.source || 'YouTube')}</span></div>
           </div>
           <div style="display:flex;gap:6px;flex-shrink:0;">
             <button class="tactile-btn fav-btn" style="width:34px;height:34px;" title="Favorita">${liked ? SVG_HEART_FILLED : SVG_HEART_OUTLINE}</button>
@@ -1844,6 +1868,7 @@
             mode: 'audio',
             title: r.title,
             artist: r.artist,
+            duration: r.duration || 0,
             thumbnail: r.thumbnail,
             sizeMB: 'Stream',
             mediaUrl: `/api/stream?id=${encodeURIComponent(r.id)}&q=${encodeURIComponent(r.title + ' ' + r.artist)}${r.source === 'SoundCloud' && r.url ? '&url=' + encodeURIComponent(r.url) : ''}`,
@@ -1986,7 +2011,7 @@
                 <img class="cover" style="width:40px;height:40px;" src="${tr.thumbnail || defaultThumbSvg()}" alt="" />
                 <div class="track-info">
                   <div class="track-title" style="font-size:0.84rem;">${esc(tr.title)}</div>
-                  <div class="track-sub" style="font-size:0.72rem;">${esc(tr.artist)}</div>
+                  <div class="track-sub" style="font-size:0.72rem;">${esc(tr.artist)}${tr.duration ? ' · ' + fmtTime(tr.duration) : ''}</div>
                 </div>
                 <button class="tactile-btn off-pl-tr ${rowOff ? 'saved' : ''}" style="width:30px;height:30px;" title="${rowOff ? 'Quitar de Offline' : 'Descargar Offline'}">${rowOff ? SVG_CHECK : SVG_DL}</button>
                 <button class="tactile-btn rm-pl-btn" style="width:30px;height:30px;font-size:0.75rem;" title="Quitar de playlist">×</button>
@@ -2095,6 +2120,7 @@
         }));
       } catch (_) {}
       renderLibrary();
+      applyMarquee();
       loadLyricsForTrack(track);
       if (!track.isLocalFile && track.mediaUrl && !state.offlineUrls.has(track.mediaUrl) && localStorage.getItem('mi_spotify_auto_offline') !== '0') {
         const targetUrl = track.mediaUrl;
