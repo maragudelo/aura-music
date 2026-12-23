@@ -1179,6 +1179,17 @@
 
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
+    const urlParamsInit = new URLSearchParams(location.search);
+    const handoffToken = urlParamsInit.get('token');
+    if (handoffToken) {
+      localStorage.setItem(LS_TOKEN, handoffToken);
+      try {
+        urlParamsInit.delete('token');
+        const cleanQs = urlParamsInit.toString();
+        history.replaceState({}, '', location.pathname + (cleanQs ? '?' + cleanQs : ''));
+      } catch (_) {}
+    }
+
     let state = {
       token: localStorage.getItem(LS_TOKEN) || '',
       currentUser: (() => { try { return JSON.parse(localStorage.getItem(LS_USER_OBJ) || 'null'); } catch { return null; } })(),
@@ -1609,7 +1620,10 @@
                 }
               } catch (_) {}
             }
-            if (target) location.href = target;
+            if (target) {
+              const sep = target.includes('?') ? '&' : '?';
+              location.href = state.token ? `${target}${sep}token=${encodeURIComponent(state.token)}` : target;
+            }
             else $('settingsMsg').textContent = 'Enciende primero AURA en tu PC (AURA Music 24-7) conectado al mismo WiFi.';
           };
         }
