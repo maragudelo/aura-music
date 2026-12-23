@@ -1826,7 +1826,7 @@
           <img class="cover" src="${item.thumbnail || defaultThumbSvg()}" alt="" />
           <div class="track-info">
             <div class="track-title">${esc(item.title)}</div>
-            <div class="track-sub">${esc(item.artist)} · ${item.duration || ''}</div>
+            <div class="track-sub">${esc(item.artist)} · ${item.duration ? item.duration + 's · ' : ''}<span style="color:var(--gold);">${esc(item.source || 'YouTube')}</span></div>
           </div>
           <div style="display:flex;gap:6px;flex-shrink:0;">
             <button class="tactile-btn fav-btn" style="width:34px;height:34px;" title="Favorita">${liked ? SVG_HEART_FILLED : SVG_HEART_OUTLINE}</button>
@@ -1846,7 +1846,7 @@
             artist: r.artist,
             thumbnail: r.thumbnail,
             sizeMB: 'Stream',
-            mediaUrl: `/api/stream?id=${encodeURIComponent(r.id)}&q=${encodeURIComponent(r.title + ' ' + r.artist)}`,
+            mediaUrl: `/api/stream?id=${encodeURIComponent(r.id)}&q=${encodeURIComponent(r.title + ' ' + r.artist)}${r.source === 'SoundCloud' && r.url ? '&url=' + encodeURIComponent(r.url) : ''}`,
             isStream: true
           }));
           playTrack(streamList, idx);

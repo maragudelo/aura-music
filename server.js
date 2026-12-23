@@ -470,7 +470,8 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
   // En PC local (IP residencial), extraer URL directa de YouTube al instante (1-2s) sin cookies vencidas
   if (!process.env.RENDER) {
     try {
-      const ytTarget = ytId ? `https://www.youtube.com/watch?v=${ytId}` : (cleanQ ? `ytsearch1:${cleanQ}` : '');
+      const isScDirect = /soundcloud\.com|^scsearch/i.test(String(targetUrl || ''));
+      const ytTarget = isScDirect ? targetUrl : (ytId ? `https://www.youtube.com/watch?v=${ytId}` : (cleanQ ? `ytsearch1:${cleanQ}` : ''));
       if (ytTarget) {
         const out = await spawnYtDlpRaw([
           '--js-runtimes', 'node',
@@ -1321,8 +1322,12 @@ const server = http.createServer(async (req, res) => {
     const fallbackQ = cleanQueryText(urlObj.searchParams.get('q') || '');
     if (!id) return sendJson(res, 400, { error: 'ID inválido' });
     try {
-      const ytTarget = id === 'sp' && fallbackQ ? `ytsearch1:${fallbackQ}` : `https://www.youtube.com/watch?v=${id}`;
-      const cacheKey = id === 'sp' ? crypto.createHash('md5').update(fallbackQ || id).digest('hex').slice(0, 12) : id;
+      const urlParam = String(urlObj.searchParams.get('url') || '');
+      const isSc = id.startsWith('sc_') || /soundcloud\.com/i.test(urlParam);
+      const ytTarget = isSc
+        ? (urlParam || `scsearch1:${fallbackQ}`)
+        : (id === 'sp' && fallbackQ ? `ytsearch1:${fallbackQ}` : `https://www.youtube.com/watch?v=${id}`);
+      const cacheKey = (id === 'sp' || isSc) ? crypto.createHash('md5').update(ytTarget + fallbackQ).digest('hex').slice(0, 12) : id;
       const diskHit = findCachedStreamFile(cacheKey);
       if (diskHit) {
         const mime = diskHit.endsWith('.mp3') ? 'audio/mpeg' : (diskHit.endsWith('.ogg') ? 'audio/ogg' : (diskHit.endsWith('.webm') ? 'audio/webm' : 'audio/mp4'));
@@ -1367,35 +1372,63 @@ const server = http.createServer(async (req, res) => {
     const limit = Math.min(60, Math.max(10, Number(urlObj.searchParams.get('limit') || 40)));
     if (!q) return sendJson(res, 400, { error: 'Falta búsqueda' });
     const isUrl = /^https?:\/\//i.test(q);
+    const scPromise = (!isUrl && offset === 0)
+      ? spawnYtDlpRaw(['--dump-json', '--flat-playlist', '--no-warnings', `scsearch6:${q}`], 5000)
+          .then((out) => out.trim().split(/\r?\n/).filter(Boolean).map((line) => {
+            try {
+              const j = JSON.parse(line);
+              return {
+                id: 'sc_' + (j.id || crypto.createHash('md5').update(j.webpage_url || j.title || '').digest('hex').slice(0, 8)),
+                title: j.title || 'Sin título',
+                artist: j.uploader || j.channel || 'SoundCloud',
+                duration: Math.round(j.duration || 0),
+                thumbnail: (j.thumbnails && j.thumbnails.length) ? j.thumbnails[j.thumbnails.length - 1].url : '',
+                url: j.webpage_url || '',
+                source: 'SoundCloud'
+              };
+            } catch (_) { return null; }
+          }).filter(Boolean))
+          .catch(() => [])
+      : Promise.resolve([]);
+
     if (!isUrl && process.env.RENDER) {
       try {
-        const rows = await Promise.any([
-          fetchHttpsJson(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=${limit}&index=${offset}`, 3000).then((dz) => {
-            const arr = (dz && Array.isArray(dz.data) ? dz.data : []).map((r) => ({
-              id: 'sp',
-              title: r.title || 'Sin título',
-              artist: (r.artist && r.artist.name) || 'Artista',
-              duration: r.duration || 0,
-              thumbnail: (r.album && (r.album.cover_big || r.album.cover_medium)) || '',
-              url: ''
-            }));
-            if (!arr.length) throw new Error('empty');
-            return arr;
-          }),
-          fetchHttpsJson(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=${limit}&offset=${offset}`, 3000).then((itunes) => {
-            const arr = (itunes && Array.isArray(itunes.results) ? itunes.results : []).map((r) => ({
-              id: 'sp',
-              title: r.trackName || 'Sin título',
-              artist: r.artistName || 'Artista',
-              duration: Math.round((r.trackTimeMillis || 0) / 1000),
-              thumbnail: r.artworkUrl100 ? String(r.artworkUrl100).replace('100x100bb', '600x600bb') : '',
-              url: ''
-            }));
-            if (!arr.length) throw new Error('empty');
-            return arr;
-          })
+        const [rows, scRows] = await Promise.all([
+          Promise.any([
+            fetchHttpsJson(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=${limit}&index=${offset}`, 3000).then((dz) => {
+              const arr = (dz && Array.isArray(dz.data) ? dz.data : []).map((r) => ({
+                id: 'sp',
+                title: r.title || 'Sin título',
+                artist: (r.artist && r.artist.name) || 'Artista',
+                duration: r.duration || 0,
+                thumbnail: (r.album && (r.album.cover_big || r.album.cover_medium)) || '',
+                url: '',
+                source: 'YouTube'
+              }));
+              if (!arr.length) throw new Error('empty');
+              return arr;
+            }),
+            fetchHttpsJson(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=${limit}&offset=${offset}`, 3000).then((itunes) => {
+              const arr = (itunes && Array.isArray(itunes.results) ? itunes.results : []).map((r) => ({
+                id: 'sp',
+                title: r.trackName || 'Sin título',
+                artist: r.artistName || 'Artista',
+                duration: Math.round((r.trackTimeMillis || 0) / 1000),
+                thumbnail: r.artworkUrl100 ? String(r.artworkUrl100).replace('100x100bb', '600x600bb') : '',
+                url: '',
+                source: 'YouTube'
+              }));
+              if (!arr.length) throw new Error('empty');
+              return arr;
+            })
+          ]),
+          scPromise
         ]);
-        if (rows && rows.length) return sendJson(res, 200, { items: rows });
+        const merged = [];
+        const topYt = (rows || []).slice(0, 6);
+        const restYt = (rows || []).slice(6);
+        merged.push(...topYt, ...(scRows || []), ...restYt);
+        if (merged.length) return sendJson(res, 200, { items: merged });
       } catch (_) {}
     }
     const searchWindow = offset + limit <= 40 ? 40 : Math.min(200, offset + limit + 20);
@@ -1426,6 +1459,7 @@ const server = http.createServer(async (req, res) => {
               duration: j.duration || 0,
               thumbnail: (j.thumbnails && j.thumbnails.length) ? j.thumbnails[j.thumbnails.length - 1].url : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
               url: j.webpage_url || `https://www.youtube.com/watch?v=${id}`,
+              source: 'YouTube'
             };
           } catch (_) { return null; }
         })
@@ -1435,7 +1469,9 @@ const server = http.createServer(async (req, res) => {
         const off = await fetchOfficialCover(it.title, it.artist);
         if (off) it.thumbnail = off;
       }));
-      if (items.length) return sendJson(res, 200, { items });
+      const scRows = await scPromise;
+      const merged = [...items.slice(0, 6), ...(scRows || []), ...items.slice(6)];
+      if (merged.length) return sendJson(res, 200, { items: merged });
       throw new Error('Sin resultados en yt-dlp');
     } catch (err) {
       // Respaldo instantáneo (<300ms) para que el buscador NUNCA se quede sin cargar
