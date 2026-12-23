@@ -526,6 +526,49 @@ function makeStreamCacheKey(id, ytTarget, fallbackQ) {
   return id;
 }
 
+let __scCid = { val: '', exp: 0 };
+async function getScClientId() {
+  if (__scCid.val && __scCid.exp > Date.now()) return __scCid.val;
+  try {
+    const html = await (await fetch('https://soundcloud.com', { signal: AbortSignal.timeout(3000) })).text();
+    const scripts = [...html.matchAll(/https:\/\/a-v2\.sndcdn\.com\/assets\/[^"'\s]+\.js/g)].map((m) => m[0]);
+    for (const s of scripts.slice(-5).reverse()) {
+      const js = await (await fetch(s, { signal: AbortSignal.timeout(3000) })).text();
+      const m = /client_id\s*:\s*["']([a-zA-Z0-9]{20,40})["']/.exec(js);
+      if (m) {
+        __scCid = { val: m[1], exp: Date.now() + 6 * 3600 * 1000 };
+        return m[1];
+      }
+    }
+  } catch (_) {}
+  return '';
+}
+setTimeout(() => { getScClientId().catch(() => {}); }, 400);
+
+async function scFastDirect(cleanQ, wantsRemix) {
+  const cid = await getScClientId();
+  if (!cid) throw new Error('No SC cid');
+  const data = await fetchHttpsJson(`https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(cleanQ)}&client_id=${cid}&limit=6`, 2500);
+  const col = (data && Array.isArray(data.collection)) ? data.collection : [];
+  const isRemixTitle = (t) => /\b(remix|slowed|sped up|nightcore|cover|karaoke|8d|reverb|mashup)\b/i.test(String(t || ''));
+  const candidates = col.map((tr) => {
+    const trans = (tr.media && Array.isArray(tr.media.transcodings)) ? tr.media.transcodings : [];
+    const prog = trans.find((t) => t.format && t.format.protocol === 'progressive' && !t.snipped);
+    const dur = Math.round((tr.duration || 0) / 1000);
+    return prog ? { progUrl: prog.url, dur, isRemix: isRemixTitle(tr.title), policy: tr.policy } : null;
+  }).filter((x) => x && x.policy !== 'SNIP');
+  const picked =
+    (!wantsRemix && candidates.find((c) => c.dur > 45 && !c.isRemix)) ||
+    candidates.find((c) => c.dur > 45) ||
+    (!wantsRemix && candidates.find((c) => !c.isRemix)) ||
+    candidates[0];
+  if (!picked) throw new Error('No progressive SC');
+  const sep = picked.progUrl.includes('?') ? '&' : '?';
+  const res = await fetchHttpsJson(`${picked.progUrl}${sep}client_id=${cid}`, 2000);
+  if (res && res.url) return res.url;
+  throw new Error('No SC stream url');
+}
+
 const streamUrlCache = new Map();
 
 async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
@@ -618,8 +661,20 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
       })()
     : Promise.reject(new Error('No query'));
 
+  const scFastRace = cleanQ
+    ? scFastDirect(cleanQ, /\b(remix|slowed|sped up|nightcore|cover|karaoke)\b/i.test(cleanQ))
+    : Promise.reject(new Error('No query'));
+
   try {
-    const winner = await Promise.any([pipedRace, scRace]);
+    const fastWinner = await Promise.any([scFastRace, pipedRace]);
+    if (fastWinner) {
+      streamUrlCache.set(cacheKey, { url: fastWinner, exp: Date.now() + 15 * 60 * 1000 });
+      return fastWinner;
+    }
+  } catch (_) {}
+
+  try {
+    const winner = await scRace;
     if (winner) {
       streamUrlCache.set(cacheKey, { url: winner, exp: Date.now() + 15 * 60 * 1000 });
       return winner;
