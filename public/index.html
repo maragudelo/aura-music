@@ -1153,8 +1153,8 @@
       <p style="margin:6px 0 0;font-size:0.82rem;color:var(--muted);">Cambiar velocidad / conexión:</p>
       <div style="display:grid;gap:6px;">
         <button id="wifiFastBtn" class="btn-gold" style="font-size:0.8rem;">Mismo WiFi de Casa (Instantáneo)</button>
-        <a href="https://aura-music.tail764cd6.ts.net/" class="btn-glass" style="text-align:center;text-decoration:none;font-size:0.8rem;">PC Directo (Fuera de casa)</a>
-        <a href="https://aura-music-hsxb.onrender.com/" class="btn-glass" style="text-align:center;text-decoration:none;font-size:0.8rem;">Nube 24/7 (PC apagado)</a>
+        <a id="pcDirectBtn" href="https://aura-music.tail764cd6.ts.net/" class="btn-glass" style="text-align:center;text-decoration:none;font-size:0.8rem;">PC Directo (Fuera de casa)</a>
+        <a id="cloud247Btn" href="https://aura-music-hsxb.onrender.com/" class="btn-glass" style="text-align:center;text-decoration:none;font-size:0.8rem;">Nube 24/7 (PC apagado)</a>
       </div>
       <div id="settingsMsg" style="font-size:0.78rem;color:var(--gold);"></div>
     </div>
@@ -1181,13 +1181,33 @@
 
     const urlParamsInit = new URLSearchParams(location.search);
     const handoffToken = urlParamsInit.get('token');
+    const handoffUser = urlParamsInit.get('user');
+    const authRedirectParam = urlParamsInit.get('auth_redirect');
+    if (authRedirectParam) {
+      try {
+        const u = new URL(authRedirectParam);
+        if (u.hostname.endsWith('ts.net') || u.hostname.startsWith('192.168.') || u.hostname.startsWith('10.') || u.hostname === 'localhost' || u.hostname.endsWith('onrender.com')) {
+          sessionStorage.setItem('aura_auth_redirect', u.origin);
+        }
+      } catch (_) {}
+    }
     if (handoffToken) {
       localStorage.setItem(LS_TOKEN, handoffToken);
+      if (handoffUser) localStorage.setItem(LS_USER, handoffUser);
       try {
         urlParamsInit.delete('token');
+        urlParamsInit.delete('auth_redirect');
         const cleanQs = urlParamsInit.toString();
         history.replaceState({}, '', location.pathname + (cleanQs ? '?' + cleanQs : ''));
       } catch (_) {}
+    }
+    const pendingAuthRedirect = sessionStorage.getItem('aura_auth_redirect') || '';
+    const existingTokForRedirect = localStorage.getItem(LS_TOKEN) || '';
+    const existingUsrForRedirect = localStorage.getItem(LS_USER) || '';
+    if (pendingAuthRedirect && existingTokForRedirect && pendingAuthRedirect !== location.origin) {
+      sessionStorage.removeItem('aura_auth_redirect');
+      const uQs = existingUsrForRedirect ? '&user=' + encodeURIComponent(existingUsrForRedirect) : '';
+      location.replace(`${pendingAuthRedirect}/?token=${encodeURIComponent(existingTokForRedirect)}${uQs}`);
     }
 
     let state = {
@@ -1604,27 +1624,34 @@
         const res = await fetch(apiUrl('/api/info'));
         const data = await res.json();
         state.bridgeUrl = data.bridgeUrl || '';
-        const lUrl = data.localUrl || localStorage.getItem('mi_spotify_local_wifi_url') || '';
-        if (data.localUrl) localStorage.setItem('mi_spotify_local_wifi_url', data.localUrl);
+        const lUrl = data.localUrl || '';
+        if (lUrl) localStorage.setItem('mi_spotify_local_wifi_url', lUrl);
+        const appendHandoff = (base) => {
+          const params = [];
+          if (state.token) params.push('token=' + encodeURIComponent(state.token));
+          if (state.userProfile) params.push('user=' + encodeURIComponent(state.userProfile));
+          if (!params.length) return base;
+          return base + (base.includes('?') ? '&' : '?') + params.join('&');
+        };
+        if ($('pcDirectBtn')) $('pcDirectBtn').href = appendHandoff('https://aura-music.tail764cd6.ts.net/');
+        if ($('cloud247Btn')) $('cloud247Btn').href = appendHandoff('https://aura-music-hsxb.onrender.com/');
         if ($('wifiFastBtn')) {
           $('wifiFastBtn').onclick = async () => {
-            let target = localStorage.getItem('mi_spotify_local_wifi_url') || lUrl;
-            if (!target) {
-              $('settingsMsg').textContent = 'Buscando tu PC en el WiFi...';
-              try {
-                const r = await fetch(apiUrl('/api/info'));
-                const d = await r.json();
-                if (d.localUrl) {
-                  target = d.localUrl;
-                  localStorage.setItem('mi_spotify_local_wifi_url', target);
-                }
-              } catch (_) {}
-            }
+            $('settingsMsg').textContent = 'Buscando tu PC en el WiFi...';
+            let target = lUrl;
+            try {
+              const r = await fetch(apiUrl('/api/info'), { signal: AbortSignal.timeout(3500) });
+              const d = await r.json();
+              if (d.localUrl) {
+                target = d.localUrl;
+                localStorage.setItem('mi_spotify_local_wifi_url', target);
+              }
+            } catch (_) {}
             if (target) {
-              const sep = target.includes('?') ? '&' : '?';
-              location.href = state.token ? `${target}${sep}token=${encodeURIComponent(state.token)}` : target;
+              location.href = appendHandoff(target);
+            } else {
+              $('settingsMsg').textContent = 'No detecté tu PC encendido en el WiFi. Enciende AURA Music 24-7 en tu PC o usa Nube 24/7.';
             }
-            else $('settingsMsg').textContent = 'Enciende primero AURA en tu PC (AURA Music 24-7) conectado al mismo WiFi.';
           };
         }
         const srv = data.library;
@@ -3032,6 +3059,19 @@
         return;
       }
       wrap.classList.remove('hidden');
+      const isGoogleAuthOrigin = location.hostname === 'aura-music-hsxb.onrender.com' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+      if (!isGoogleAuthOrigin) {
+        const gBtn = document.createElement('button');
+        gBtn.type = 'button';
+        gBtn.className = 'btn-glass';
+        gBtn.style.cssText = 'width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:11px 16px;border-radius:999px;font-weight:600;background:#131314;color:#e3e3e3;border:1px solid rgba(255,255,255,0.2);';
+        gBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/></svg><span>Continuar con Google</span>';
+        gBtn.onclick = () => {
+          location.href = 'https://aura-music-hsxb.onrender.com/?auth_redirect=' + encodeURIComponent(location.origin);
+        };
+        wrap.appendChild(gBtn);
+        return;
+      }
       if (window.google && google.accounts && google.accounts.id) {
         google.accounts.id.initialize({
           client_id: googleClientId,
@@ -3050,6 +3090,13 @@
               state.userProfile = data.user.id;
               localStorage.setItem(LS_TOKEN, data.token);
               localStorage.setItem(LS_USER, data.user.id);
+              localStorage.setItem(LS_USER_OBJ, JSON.stringify(data.user));
+              const redir = sessionStorage.getItem('aura_auth_redirect');
+              if (redir && redir !== location.origin) {
+                sessionStorage.removeItem('aura_auth_redirect');
+                location.replace(`${redir}/?token=${encodeURIComponent(data.token)}&user=${encodeURIComponent(data.user.id)}`);
+                return;
+              }
               setProfileLabel(data.user.displayName);
               $('authModal').classList.remove('open');
               loadServerInfo();
