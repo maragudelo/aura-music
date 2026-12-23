@@ -462,6 +462,47 @@ function findCachedStreamFile(cacheKey) {
   return null;
 }
 
+async function fastSearchYouTube(q, limit = 40) {
+  const r = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, {
+    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+    signal: AbortSignal.timeout(4000)
+  });
+  const html = await r.text();
+  const marker = 'var ytInitialData = ';
+  const idx = html.indexOf(marker);
+  if (idx < 0) return [];
+  const start = idx + marker.length;
+  const end = html.indexOf(';</script>', start);
+  if (end < 0) return [];
+  const data = JSON.parse(html.slice(start, end));
+  const items = [];
+  const walk = (node) => {
+    if (!node || typeof node !== 'object' || items.length >= limit) return;
+    if (node.videoRenderer && node.videoRenderer.videoId) {
+      const v = node.videoRenderer;
+      const title = (v.title && v.title.runs && v.title.runs[0] && v.title.runs[0].text) || 'Sin título';
+      const artist = (v.ownerText && v.ownerText.runs && v.ownerText.runs[0] && v.ownerText.runs[0].text) || 'YouTube';
+      const durTxt = (v.lengthText && v.lengthText.simpleText) || '';
+      const parts = durTxt.split(':').map(Number);
+      const duration = parts.length === 2 ? parts[0] * 60 + parts[1] : (parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : 0);
+      items.push({
+        id: v.videoId,
+        title,
+        artist,
+        duration,
+        thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+        url: `https://www.youtube.com/watch?v=${v.videoId}`,
+        source: 'YouTube'
+      });
+      return;
+    }
+    if (Array.isArray(node)) node.forEach(walk);
+    else Object.values(node).forEach(walk);
+  };
+  walk(data);
+  return items;
+}
+
 async function fastResolveYouTubeId(q) {
   if (!q) return '';
   try {
@@ -1408,6 +1449,11 @@ const server = http.createServer(async (req, res) => {
     const limit = Math.min(60, Math.max(10, Number(urlObj.searchParams.get('limit') || 40)));
     if (!q) return sendJson(res, 400, { error: 'Falta búsqueda' });
     const isUrl = /^https?:\/\//i.test(q);
+    if (!global.__searchCache) global.__searchCache = new Map();
+    const sCacheKey = `${q.toLowerCase()}|${offset}|${limit}`;
+    const sHit = global.__searchCache.get(sCacheKey);
+    if (sHit && sHit.exp > Date.now()) return sendJson(res, 200, { items: sHit.items });
+
     const scPromise = (!isUrl && offset === 0)
       ? spawnYtDlpRaw(['--dump-json', '--flat-playlist', '--no-warnings', `scsearch6:${q}`], 12000)
           .then((out) => out.trim().split(/\r?\n/).filter(Boolean).map((line) => {
@@ -1426,6 +1472,22 @@ const server = http.createServer(async (req, res) => {
           }).filter(Boolean))
           .catch(() => [])
       : Promise.resolve([]);
+
+    // En PC local: búsqueda YouTube nativa en <0.5s (sin esperar 10s de yt-dlp)
+    if (!isUrl && !process.env.RENDER && offset === 0) {
+      try {
+        const ytItems = await fastSearchYouTube(q, limit);
+        if (ytItems.length) {
+          Promise.all(ytItems.slice(0, 10).map(async (it) => {
+            const off = await fetchOfficialCover(it.title, it.artist);
+            if (off) it.thumbnail = off;
+          })).catch(() => {});
+          const merged = [...ytItems.slice(0, 6), ...((await Promise.race([scPromise, new Promise((r) => setTimeout(() => r([]), 1500))])) || []), ...ytItems.slice(6)];
+          global.__searchCache.set(sCacheKey, { exp: Date.now() + 10 * 60 * 1000, items: merged });
+          return sendJson(res, 200, { items: merged });
+        }
+      } catch (_) {}
+    }
 
     if (!isUrl && process.env.RENDER) {
       try {

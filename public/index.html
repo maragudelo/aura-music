@@ -1956,7 +1956,7 @@
           if (expandedPlaylists.has(pl.id)) expandedPlaylists.delete(pl.id);
           else {
             expandedPlaylists.add(pl.id);
-            tracks.slice(0, 2).forEach((t) => {
+            tracks.slice(0, 4).forEach((t) => {
               if (t && t.isStream) {
                 fetch(apiUrl('/api/prefetch'), {
                   method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -2362,7 +2362,7 @@
         if ($('loadMoreSearchBtn')) $('loadMoreSearchBtn').classList.toggle('hidden', !searchHasMore);
         renderSearch();
         if (!append && batch.length) {
-          batch.slice(0, 2).forEach((r) => {
+          batch.slice(0, 4).forEach((r) => {
             fetch(apiUrl('/api/prefetch'), {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ id: r.id, q: `${r.title} ${r.artist}` })
