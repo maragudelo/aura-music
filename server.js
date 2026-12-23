@@ -46,6 +46,24 @@ function loadLibrary(user) {
   return { tracks: [], playlists: [{ id: 'fav', name: 'Favoritas', trackIds: [] }] };
 }
 
+const HOME_BRIDGE_URL = (process.env.HOME_BRIDGE_URL || (process.env.RENDER ? 'https://aura-music.tail764cd6.ts.net' : '')).replace(/\/+$/, '');
+let bridgeState = { checkedAt: 0, online: false };
+
+async function isHomeBridgeOnline() {
+  if (!HOME_BRIDGE_URL) return false;
+  const now = Date.now();
+  if (now - bridgeState.checkedAt < 25000) return bridgeState.online;
+  bridgeState.checkedAt = now;
+  try {
+    const r = await fetch(`${HOME_BRIDGE_URL}/api/health`, { signal: AbortSignal.timeout(1200) });
+    const d = await r.json().catch(() => null);
+    bridgeState.online = !!(r.ok && d && d.ok && !d.cloud);
+  } catch (_) {
+    bridgeState.online = false;
+  }
+  return bridgeState.online;
+}
+
 const UPSTASH_CFG_FILE = path.join(ROOT, 'upstash_config.json');
 let localUpstashCfg = {};
 try { if (fs.existsSync(UPSTASH_CFG_FILE)) localUpstashCfg = JSON.parse(fs.readFileSync(UPSTASH_CFG_FILE, 'utf8')); } catch (_) {}
@@ -1277,6 +1295,16 @@ const server = http.createServer(async (req, res) => {
         const mime = diskHit.endsWith('.mp3') ? 'audio/mpeg' : (diskHit.endsWith('.ogg') ? 'audio/ogg' : (diskHit.endsWith('.webm') ? 'audio/webm' : 'audio/mp4'));
         return serveFileWithRange(req, res, diskHit, mime);
       }
+      // Si el PC de casa está encendido, delegar directo al PC para YouTube 100% real y rápido
+      if (req.headers['x-from-bridge'] !== '1' && await isHomeBridgeOnline()) {
+        try {
+          const bridgeUrl = `${HOME_BRIDGE_URL}/api/stream?id=${encodeURIComponent(id)}&q=${encodeURIComponent(fallbackQ)}&user=${encodeURIComponent(reqUser)}`;
+          await proxyRemoteAudio(req, res, bridgeUrl);
+          return;
+        } catch (_) {
+          bridgeState.online = false;
+        }
+      }
       // Streaming directo en tiempo real (sin esperar descarga completa ni ffmpeg en CPU)
       const directUrl = await resolveDirectStreamUrl(cacheKey, ytTarget, fallbackQ);
       if (directUrl) {
@@ -1494,7 +1522,19 @@ const server = http.createServer(async (req, res) => {
       if (!fs.existsSync(outPath)) {
         if (mode === 'audio') {
           const bitrate = quality === 'eco' ? '64k' : '256k';
-          const srcFile = await ensureStreamCached(cacheKey, ytTarget, fallbackQ);
+          let srcFile = null;
+          if (req.headers['x-from-bridge'] !== '1' && await isHomeBridgeOnline()) {
+            try {
+              const bUrl = `${HOME_BRIDGE_URL}/api/stream?id=${encodeURIComponent(id)}&q=${encodeURIComponent(fallbackQ)}&user=${encodeURIComponent(reqUser)}`;
+              const r = await fetch(bUrl, { headers: { 'x-from-bridge': '1' }, signal: AbortSignal.timeout(35000) });
+              if (r.ok) {
+                const tmpSrc = path.join(MEDIA_DIR, `bridge_${cacheKey}.m4a`);
+                fs.writeFileSync(tmpSrc, Buffer.from(await r.arrayBuffer()));
+                if (fs.statSync(tmpSrc).size > 10000) srcFile = tmpSrc;
+              }
+            } catch (_) {}
+          }
+          if (!srcFile) srcFile = await ensureStreamCached(cacheKey, ytTarget, fallbackQ);
           await new Promise((resolve, reject) => {
             const p = spawn('ffmpeg', [
               '-y', '-loglevel', 'error',
