@@ -612,22 +612,31 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
       } catch (_) {}
     }
     try {
+      const wantsRemix = /\b(remix|slowed|sped up|nightcore|cover|karaoke)\b/i.test(cleanQ);
       const out = await spawnYtDlpRaw([
         '-f', 'bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http][ext=mp3]/bestaudio[protocol^=http]',
-        '--print', '%(duration)s %(url)s',
+        '--print', '%(duration)s %(title)s ||| %(url)s',
         '--no-warnings',
         '--ignore-errors',
-        '--playlist-end', '4',
-        `scsearch4:${cleanQ}`
+        '--playlist-end', '5',
+        `scsearch5:${cleanQ}`
       ], 14000);
       const candidates = out.trim().split(/\r?\n/).map((l) => {
-        const sp = l.trim().indexOf(' ');
-        if (sp < 0) return null;
-        const dur = Number(l.slice(0, sp)) || 0;
-        const u = l.slice(sp + 1).trim();
-        return (/^https?:\/\//i.test(u) && !u.includes('.m3u8')) ? { dur, url: u } : null;
+        const sep = l.indexOf(' ||| ');
+        if (sep < 0) return null;
+        const left = l.slice(0, sep).trim();
+        const sp = left.indexOf(' ');
+        const dur = sp > 0 ? (Number(left.slice(0, sp)) || 0) : 0;
+        const titleTxt = sp > 0 ? left.slice(sp + 1) : left;
+        const u = l.slice(sep + 5).trim();
+        const isRemix = /\b(remix|slowed|sped up|nightcore|cover|karaoke|8d|reverb|mashup)\b/i.test(titleTxt);
+        return (/^https?:\/\//i.test(u) && !u.includes('.m3u8')) ? { dur, isRemix, url: u } : null;
       }).filter(Boolean);
-      const picked = candidates.find((c) => c.dur > 45) || candidates[0];
+      const picked =
+        (!wantsRemix && candidates.find((c) => c.dur > 45 && !c.isRemix)) ||
+        candidates.find((c) => c.dur > 45) ||
+        (!wantsRemix && candidates.find((c) => !c.isRemix)) ||
+        candidates[0];
       if (picked && picked.url) {
         streamUrlCache.set(cacheKey, { url: picked.url, exp: Date.now() + 15 * 60 * 1000 });
         return picked.url;
