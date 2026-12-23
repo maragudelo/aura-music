@@ -1373,7 +1373,7 @@ const server = http.createServer(async (req, res) => {
     if (!q) return sendJson(res, 400, { error: 'Falta búsqueda' });
     const isUrl = /^https?:\/\//i.test(q);
     const scPromise = (!isUrl && offset === 0)
-      ? spawnYtDlpRaw(['--dump-json', '--flat-playlist', '--no-warnings', `scsearch6:${q}`], 5000)
+      ? spawnYtDlpRaw(['--dump-json', '--flat-playlist', '--no-warnings', `scsearch6:${q}`], 12000)
           .then((out) => out.trim().split(/\r?\n/).filter(Boolean).map((line) => {
             try {
               const j = JSON.parse(line);
