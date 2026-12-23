@@ -462,6 +462,29 @@ function findCachedStreamFile(cacheKey) {
   return null;
 }
 
+async function fastResolveYouTubeId(q) {
+  if (!q) return '';
+  try {
+    const r = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(2500)
+    });
+    const html = await r.text();
+    const m = /"videoId":"([a-zA-Z0-9_-]{11})"/.exec(html);
+    return m ? m[1] : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function makeStreamCacheKey(id, ytTarget, fallbackQ) {
+  const isSc = String(id || '').startsWith('sc_') || /soundcloud\.com|^scsearch/i.test(String(ytTarget || ''));
+  if (id === 'sp' || isSc) {
+    return crypto.createHash('md5').update(String(fallbackQ || ytTarget || id)).digest('hex').slice(0, 12);
+  }
+  return id;
+}
+
 const streamUrlCache = new Map();
 
 async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
@@ -469,13 +492,18 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
   if (cached && cached.exp > Date.now() && cached.url) return cached.url;
 
   const ytMatch = /(?:v=|\/)([a-zA-Z0-9_-]{11})(?:[&?]|$)/.exec(String(targetUrl || ''));
-  const ytId = ytMatch ? ytMatch[1] : (cacheKey && cacheKey.length === 11 ? cacheKey : '');
+  let ytId = ytMatch ? ytMatch[1] : (cacheKey && cacheKey.length === 11 ? cacheKey : '');
   const cleanQ = [...new Set(String(fallbackQ || '').split(/\s+/).filter(Boolean))].join(' ');
+  const isScDirect = /soundcloud\.com|^scsearch/i.test(String(targetUrl || ''));
 
-  // En PC local (IP residencial), extraer URL directa de YouTube al instante (1-2s) sin cookies vencidas
+  // Resolver YouTube ID en <0.4s si venía de búsqueda rápida/Spotify (id=sp)
+  if (!ytId && !isScDirect && cleanQ) {
+    ytId = await fastResolveYouTubeId(cleanQ);
+  }
+
+  // En PC local (IP residencial), extraer URL directa de YouTube sin cookies vencidas y sin cortar por timeout corto
   if (!process.env.RENDER) {
     try {
-      const isScDirect = /soundcloud\.com|^scsearch/i.test(String(targetUrl || ''));
       const ytTarget = isScDirect ? targetUrl : (ytId ? `https://www.youtube.com/watch?v=${ytId}` : (cleanQ ? `ytsearch1:${cleanQ}` : ''));
       if (ytTarget) {
         const out = await spawnYtDlpRaw([
@@ -486,7 +514,7 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
           '--no-playlist',
           '--no-warnings',
           ytTarget
-        ], 15000);
+        ], 45000);
         const urlLine = out.trim().split(/\r?\n/).find((l) => /^https?:\/\//i.test(l) && !l.includes('.m3u8'));
         if (urlLine) {
           streamUrlCache.set(cacheKey, { url: urlLine.trim(), exp: Date.now() + 15 * 60 * 1000 });
@@ -703,7 +731,8 @@ const server = http.createServer(async (req, res) => {
     const fallbackQ = cleanQueryText(body.q || '');
     if (id) {
       const ytTarget = id === 'sp' && fallbackQ ? `ytsearch1:${fallbackQ}` : `https://www.youtube.com/watch?v=${id}`;
-      const cacheKey = id === 'sp' ? crypto.createHash('md5').update(fallbackQ || id).digest('hex').slice(0, 12) : id;
+      const cacheKey = makeStreamCacheKey(id, ytTarget, fallbackQ);
+      resolveDirectStreamUrl(cacheKey, ytTarget, fallbackQ).catch(() => {});
       ensureStreamCached(cacheKey, ytTarget, fallbackQ).catch(() => {});
     }
     return sendJson(res, 200, { ok: true });
@@ -1334,7 +1363,7 @@ const server = http.createServer(async (req, res) => {
       const ytTarget = isSc
         ? (urlParam || `scsearch1:${fallbackQ}`)
         : (id === 'sp' && fallbackQ ? `ytsearch1:${fallbackQ}` : `https://www.youtube.com/watch?v=${id}`);
-      const cacheKey = (id === 'sp' || isSc) ? crypto.createHash('md5').update(ytTarget + fallbackQ).digest('hex').slice(0, 12) : id;
+      const cacheKey = makeStreamCacheKey(id, ytTarget, fallbackQ);
       const diskHit = findCachedStreamFile(cacheKey);
       if (diskHit) {
         const mime = diskHit.endsWith('.mp3') ? 'audio/mpeg' : (diskHit.endsWith('.ogg') ? 'audio/ogg' : (diskHit.endsWith('.webm') ? 'audio/webm' : 'audio/mp4'));
