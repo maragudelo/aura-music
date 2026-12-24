@@ -698,6 +698,7 @@
     </div>
     <div style="display:flex;gap:8px;align-items:center;">
       <button class="btn-glass" id="profilePill" style="padding:5px 11px;font-size:0.75rem;display:inline-flex;align-items:center;gap:5px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Cuenta</span></button>
+      <button class="btn-glass" id="topWifiDirectBtn" style="display:none;padding:5px 10px;font-size:0.74rem;border-color:rgba(74,222,128,0.45);color:#86efac;">Wi-Fi Directo</button>
       <span class="pill-status" id="serverPill">En línea</span>
       <button class="btn-glass" id="openSettingsBtn" style="padding:6px 9px;display:grid;place-items:center;" title="Ajustes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </div>
@@ -1697,9 +1698,18 @@
         };
         if ($('pcDirectBtn')) $('pcDirectBtn').href = appendHandoff('https://aura-music.tail764cd6.ts.net/');
         if ($('cloud247Btn')) $('cloud247Btn').href = appendHandoff('https://aura-music-hsxb.onrender.com/');
+        if ($('topWifiDirectBtn') && lUrl) {
+          try {
+            const lu = new URL(lUrl);
+            if (location.hostname !== lu.hostname && location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') {
+              $('topWifiDirectBtn').style.display = 'inline-flex';
+              $('topWifiDirectBtn').onclick = () => { location.href = appendHandoff(lUrl); };
+            }
+          } catch (_) {}
+        }
         if ($('wifiFastBtn')) {
           $('wifiFastBtn').onclick = async () => {
-            $('settingsMsg').textContent = 'Buscando tu PC en el WiFi...';
+            $('settingsMsg').textContent = 'Buscando servidor AURA en el WiFi...';
             let target = lUrl;
             try {
               const r = await fetch(apiUrl('/api/info'), { signal: AbortSignal.timeout(3500) });
@@ -1712,7 +1722,7 @@
             if (target) {
               location.href = appendHandoff(target);
             } else {
-              $('settingsMsg').textContent = 'No detecté tu PC encendido en el WiFi. Enciende AURA Music 24-7 en tu PC o usa Nube 24/7.';
+              $('settingsMsg').textContent = 'No detecté el servidor AURA en el WiFi. Usa el link público.';
             }
           };
         }
