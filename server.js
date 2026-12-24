@@ -621,7 +621,7 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
         const out = await spawnYtDlpRaw([
           '--js-runtimes', 'node',
           '--force-ipv4',
-          '-f', 'bestaudio[ext=m4a]/bestaudio',
+          '-f', 'bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio[ext=mp3]/bestaudio[ext!=webm]',
           '-g',
           '--no-playlist',
           '--no-warnings',
@@ -643,11 +643,11 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
         const data = await fetchHttpsJson(c.url, 3000);
         if (c.type === 'piped') {
           const streams = (data && Array.isArray(data.audioStreams)) ? data.audioStreams : [];
-          const best = streams.find((s) => s.mimeType && s.mimeType.includes('mp4') && s.url) || streams.find((s) => s.url);
+          const best = streams.find((s) => s.mimeType && (s.mimeType.includes('mp4') || s.mimeType.includes('mpeg')) && s.url);
           if (best && best.url && !best.url.includes('.m3u8')) return best.url;
         } else {
           const fmts = (data && Array.isArray(data.adaptiveFormats)) ? data.adaptiveFormats : [];
-          const best = fmts.find((f) => f.type && f.type.includes('audio/mp4') && f.url) || fmts.find((f) => f.type && f.type.startsWith('audio/') && f.url);
+          const best = fmts.find((f) => f.type && (f.type.includes('audio/mp4') || f.type.includes('audio/mpeg')) && f.url);
           if (best && best.url && !best.url.includes('.m3u8')) return best.url;
         }
         throw new Error('No audio');
@@ -667,7 +667,7 @@ async function resolveDirectStreamUrl(cacheKey, targetUrl, fallbackQ) {
         });
         const d = await r.json();
         const fmts = (d && d.streamingData && Array.isArray(d.streamingData.adaptiveFormats)) ? d.streamingData.adaptiveFormats : [];
-        const best = fmts.find((f) => f.mimeType && f.mimeType.includes('audio/mp4') && f.url) || fmts.find((f) => f.mimeType && f.mimeType.startsWith('audio/') && f.url);
+        const best = fmts.find((f) => f.mimeType && (f.mimeType.includes('audio/mp4') || f.mimeType.includes('audio/mpeg')) && f.url);
         if (best && best.url) return best.url;
         throw new Error('No innertube audio');
       })()
@@ -772,7 +772,7 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
     if (!isSpSearch && !skipBlockedYt) {
       try {
         await runYtDlp([
-          '-f', 'bestaudio[ext=m4a]/bestaudio',
+          '-f', 'bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio[ext=mp3]/bestaudio[ext!=webm]',
           '--no-playlist',
           '--no-warnings',
           '-o', outPath,
@@ -802,7 +802,7 @@ function ensureStreamCached(cacheKey, targetUrl, fallbackQ) {
           await spawnYtDlpRaw([
             '--js-runtimes', 'node',
             '--extractor-args', 'youtube:player_client=tv,web_embedded,mweb',
-            '-f', 'bestaudio[ext=m4a]/bestaudio',
+            '-f', 'bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio[ext=mp3]/bestaudio[ext!=webm]',
             '--max-downloads', '1',
             '--ignore-errors',
             '--no-warnings',
